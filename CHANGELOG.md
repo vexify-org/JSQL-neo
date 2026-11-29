@@ -14,6 +14,19 @@ SemVer applies: versions 0.x/3.x-beta are pre-1.0; from 4.0.0 onward the public 
 
 ### Fixed
 
+- **任何 `updateOne` / `findAndModify` / replacement 更新都会把行里既有的
+  Date 静默摧毁成 `{}`（外部报告，6.8.27 与 6.10.1 均复现）**：更新路径先
+  `cloneDoc` 深拷贝整行再应用运算符，而 cloneDoc 只特判了 ObjectId ——
+  Date 的自有枚举键为空，走通用对象分支被克隆成 `{}`（顶层 / 嵌套 / 数组
+  内全灭）；Buffer 则被克隆成 `{0:1,1:2,…}` 普通对象。现补 Date / Buffer
+  特判，Dates 原样拷贝。影响所有含日期文档的 Mongo 兼容写路径 ——
+  相当于全部 CRUD 应用。
+- **更新新增的字段重载即消失（schema 推断锁死）**：`.jsql` 行格式
+  `buildEncoders` 在有 schema 时只编码 schema 字段，而 Mongo 集合的 schema
+  由首份文档推断（`_inferSchema`）——后续更新新增的任何字段不在其中，
+  写盘时被静默裁掉：内存可见、重开即丢。现改为 schema 字段 ∪ 行字段
+  并集编码；`writeRows` 增量路径同样把 upsert 行传入。新增回归测试
+  `test/mongo-update-dates.test.js`（17 断言）。
 - **`stop()` / `close()` 不关闭懒加载行缓存持有的 `.jsql` 句柄**：目录模式下
   行数 ≥1000 的表在 flush 后会保留表文件句柄（`keepHandleOpen`，供后续逐行
   懒读），但两条退出路径都不回收——Windows 上 stop/close 后目录无法删除
