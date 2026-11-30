@@ -170,6 +170,7 @@ jobs:
         uses: softprops/action-gh-release@v3
         with:
           tag_name: ${{ inputs.tag || github.ref_name }}
+          target_commitish: ${{ inputs.source_ref || github.sha }}
           prerelease: ${{ contains(inputs.tag || github.ref_name, '-fix.') }}
           files: |
             artifacts/*.node
