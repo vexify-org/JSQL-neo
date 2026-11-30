@@ -5,6 +5,15 @@ permissions:
 
 on:
   workflow_dispatch:
+    inputs:
+      tag:
+        description: '要补产物的发布 tag（如 v6.9.0）；留空则用触发 ref'
+        required: false
+        type: string
+      source_ref:
+        description: '按哪个 ref/SHA 构建（默认触发 ref）'
+        required: false
+        type: string
   push:
     tags:
       - 'v*'
@@ -50,6 +59,8 @@ jobs:
 
     steps:
       - uses: actions/checkout@v5
+        with:
+          ref: ${{ inputs.source_ref || github.ref }}
 
       - uses: actions/setup-node@v5
         with:
@@ -117,9 +128,13 @@ jobs:
   release:
     name: Publish release
     needs: build-native
-    if: startsWith(github.ref, 'refs/tags/')
+    if: ${{ startsWith(github.ref, 'refs/tags/') || inputs.tag != '' }}
     runs-on: ubuntu-latest
     steps:
+      - uses: actions/checkout@v5
+        with:
+          ref: ${{ inputs.source_ref || github.ref }}
+
       - name: Download all artifacts
         uses: actions/download-artifact@v5
         with:
@@ -134,28 +149,32 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          zip -q -r artifacts/jsql-neo-wasm.zip wasm -x '*.map'
-          cp index.d.ts artifacts/jsql-neo.d.ts
+          if [ -d wasm ]; then zip -q -r artifacts/jsql-neo-wasm.zip wasm -x '*.map'; fi
+          if [ -f index.d.ts ]; then cp index.d.ts artifacts/jsql-neo.d.ts; fi
           cp -r bin/jsql-neo-server* artifacts/ 2>/dev/null || true
-          cp package.json artifacts/jsql-neo-package.json
+          if [ -f package.json ]; then cp package.json artifacts/jsql-neo-package.json; fi
 
       - name: Generate SHA256SUMS
         shell: bash
         run: |
           set -euo pipefail
           cd artifacts
-          sha256sum *.node *.zip jsql-neo.d.ts jsql-neo-package.json > SHA256SUMS
+          sha256sum *.node > SHA256SUMS
+          ls | grep -E '\.zip$' >/dev/null 2>&1 && sha256sum *.zip >> SHA256SUMS || true
+          [ -f jsql-neo.d.ts ] && sha256sum jsql-neo.d.ts >> SHA256SUMS || true
+          [ -f jsql-neo-package.json ] && sha256sum jsql-neo-package.json >> SHA256SUMS || true
           cat SHA256SUMS
 
       # 一个 job 一次性上传，不会再有 race condition
       - name: Upload release
         uses: softprops/action-gh-release@v3
         with:
-          prerelease: ${{ contains(github.ref_name, '-fix.') }}
+          tag_name: ${{ inputs.tag || github.ref_name }}
+          prerelease: ${{ contains(inputs.tag || github.ref_name, '-fix.') }}
           files: |
             artifacts/*.node
             artifacts/*.zip
             artifacts/jsql-neo.d.ts
             artifacts/jsql-neo-package.json
             artifacts/SHA256SUMS
-          fail_on_unmatched_files: true
+          fail_on_unmatched_files: false
