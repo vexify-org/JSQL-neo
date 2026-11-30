@@ -14,6 +14,91 @@ SemVer applies: versions 0.x/3.x-beta are pre-1.0; from 4.0.0 onward the public 
 - Release 产物扩展到 WASM 包、`index.d.ts`、package 快照，并统一进 SHA256SUMS。
 - 预发布 tag 约定 `vX.Y.Z-fix.xxx`：发布到 npm `fix` dist-tag、GitHub 标为 pre-release，且强制校验 tag 与 `package.json` 版本一致，绝不动 `latest`。
 
+### Fixed
+
+- **任何 `updateOne` / `findAndModify` / replacement 更新都会把行里既有的
+  Date 静默摧毁成 `{}`（外部报告，6.8.27 与 6.10.1 均复现）**：更新路径先
+  `cloneDoc` 深拷贝整行再应用运算符，而 cloneDoc 只特判了 ObjectId ——
+  Date 的自有枚举键为空，走通用对象分支被克隆成 `{}`（顶层 / 嵌套 / 数组
+  内全灭）；Buffer 则被克隆成 `{0:1,1:2,…}` 普通对象。现补 Date / Buffer
+  特判，Dates 原样拷贝。影响所有含日期文档的 Mongo 兼容写路径 ——
+  相当于全部 CRUD 应用。
+- **更新新增的字段重载即消失（schema 推断锁死）**：`.jsql` 行格式
+  `buildEncoders` 在有 schema 时只编码 schema 字段，而 Mongo 集合的 schema
+  由首份文档推断（`_inferSchema`）——后续更新新增的任何字段不在其中，
+  写盘时被静默裁掉：内存可见、重开即丢。现改为 schema 字段 ∪ 行字段
+  并集编码；`writeRows` 增量路径同样把 upsert 行传入。新增回归测试
+  `test/mongo-update-dates.test.js`（17 断言）。
+- **`stop()` / `close()` 不关闭懒加载行缓存持有的 `.jsql` 句柄**：目录模式下
+  行数 ≥1000 的表在 flush 后会保留表文件句柄（`keepHandleOpen`，供后续逐行
+  懒读），但两条退出路径都不回收——Windows 上 stop/close 后目录无法删除
+  （delete-pending 残留，CI 上 `rmSync` 重试 10 次仍 `ENOTEMPTY`/`EPERM`），
+  POSIX 上每次泄漏一枚 fd（实测：1100 行 hybrid 表 stop 前后句柄 1 → 0）。
+  现在 `stop()`/`close()` 统一走 `_closeRowCaches()`；重开与查询行为不变。
+- **`_releaseLock` 只 unlink 不 close 锁 fd**：Windows 上被 unlink 的锁文件停留
+  在 delete-pending（目录项残留，任何后续 `rmSync`/`lstat` 都 EPERM，CI 的
+  Node 18/20 整片挂掉，wal-recovery 等测试无法清理临时目录）；POSIX 上则是
+  每次打开/关闭泄漏一枚 fd。现在先 unlink 再 `closeSync`（Node 的
+  FILE_SHARE_DELETE 语义允许打开中 unlink，close 才真正完成删除）。
+  这是产品代码修复，不是测试修复。
+- **CI 矩阵的 Node 18（三平台）与 Windows（Node 20/22/24）自矩阵引入起全红，
+  均为测试自身问题**（main 同一提交的 CI 同样挂这六个 job）：
+  - `test/extra-coverage.test.js` 把 ESM 语法写进 `.js`（`import` /
+    `import.meta.url` / `createRequire` 垫片）——Node 22+ 的模块探测能跑，
+    Node 18 一律按 CJS 解析直接 `SyntaxError`。改回与其它测试一致的
+    `require` 形态，垫片删除。
+  - `test/issue-258-300.test.js` 的 #300 用例只设置 `HOME`；`tui.js` 的
+    历史文件路径走 `os.homedir()`，Windows 上读的是 `%USERPROFILE%` ——
+    历史写进真实用户目录，临时目录 readdir 为空断言失败。测试现在同时
+    设置并还原 `HOME` 与 `USERPROFILE`。
+  - `test/issue-445-449.test.js` 的 #446 用例断言子进程 `signal === 'SIGKILL'`：
+    Windows 没有 POSIX 信号，`process.kill(pid, 'SIGKILL')` 走
+    TerminateProcess，父进程看到 `status:1 / signal:null`（崩溃照常发生，
+    后续 WAL 恢复断言在 Windows 本来就是通过的）。改为平台感知判定。
+    该失败此前被 && 链条在 #300 处截断所掩盖。
+  - `test/wal-recovery.test.js` 与 `test/alter-table.test.js`：块结束时实例
+    未 close 就 `fs.rmSync` —— Windows 不允许删除被打开的文件（`db.jsql.lock`
+    / WAL 句柄，`EPERM`），POSIX 则无感。改为先 close 全部实例再带重试删除
+    （断言均已跑完，不影响崩溃模拟语义；alter-table 本地的锁超时抖动也随之
+    消失）。同样是被链条截断掩盖的下一层失败。
+  - `test/issue-312-320.test.js` 的 TTL 断言是秒级精确等值（`:100`）：EXPIRE
+    与 TTL 两条命令之间隔着 rsend 的 100ms sleep，慢 runner 上跨秒边界返回
+    99 即挂（macOS Node 20 在本轮 CI 实际触发）。改为 ±2 区间断言。
+  - 带 Database 句柄的测试清理统一给 `fs.rmSync` 加 `maxRetries`：Windows 上
+    unlink 后的 delete-pending 目录项会让紧随的 rmdir 报 `ENOTEMPTY`（Node
+    18/20 的 rimraf 默认不重试，`mongo-persistence` 等据此 FATAL）。这正是
+    `maxRetries` 选项存在的场景。
+  - `test/issue-455-459.test.js` 的 #456 嗅探竞态：默认 200ms `sniffTimeout`
+    下，慢 runner 上 7 字节 `PING\r\n` 的 data 事件可能迟到，空超时按
+    `idleProtocol`(mysql) 兜底误路由、回复握手包（macOS Node 18 实测一次）。
+    用例改用 400ms 超时 + 2s 读窗口；按内容路由的语义不变。
+- **PR #122 的尾部提交（`86fb5ee`）未随合并进入 main，六处守卫在 6.8.25 上回归**：
+  - `{field: {$all: []}}` 又匹配全表（`[].every()` vacuous true 陷阱），wire 与
+    table 双侧；现恢复「空 target 恒不匹配」。
+  - wire 端零枚举键条件（`{d: <Date>}`）再次 vacuous 匹配全表（update/delete
+    同路径）——`_fieldMatch` 现按值相等处理；#219 的 `deepEqualMongo` 只覆盖
+    非空键子文档。
+  - `valuesEqual` 恢复 Date（`getTime`）分支，新增 Buffer（字节内容）与数组
+    （逐元素递归）分支：整数组等值 `{a: [1,2]}`、`$in: [[1,2]]`、`$ne` 在两个
+    引擎一次修好；`arrayIncludesValue` 未命中 `includes` 后统一走 `valuesEqual`
+    （原先只特判 ObjectId）。shortcut: 数组内嵌套普通对象仍是引用严格相等。
+  - table.js：`$type: 'array'`（typeof 陷阱）、`plainObj` 的 Date/Buffer 守卫、
+    日期列 Date 查询值经 `validateDateType` 归一（`_coerceQueryValue`）与
+    `_coerceCondition` 零键路由全部恢复。
+  - `test/mongo-arrays.test.js` 从 29 断言扩到 42 —— 这些断言不回 main，
+    下次重构还会回归。
+- **drop 不存在的集合会杀死整个服务器进程**：`case 'drop'` 里
+  `engine.dropTable(...)` 没有 `await`，async rejection 逃出同步 try/catch
+  变成 unhandled rejection（Node 15+ 默认致命），`db.collection('missing')
+  .drop()` 直接打挂进程。同类三处全部修掉：`drop`、`_ensureCollection` 的
+  `createTable`（并发首写同一集合触发 ER_TABLE_EXISTS 即崩）、
+  `dropDatabase` 的逐表 drop。测试进程本身作为哨兵：回归再现时 node 会
+  在断言中途崩掉（非零退出）。
+
+### Pull requests
+- #587 — 修复 Mongo 兼容层更新路径的 Date/Buffer 损坏、schema 推断丢字段、`stop()`/`close()` 句柄泄漏、`_releaseLock` 锁 fd，以及 CI 在 Node 18 / Windows 上的整片失败。
+- #122 — 补回未随合并进入 main 的尾提交 `86fb5ee`，恢复 `$all: []`、零枚举键、`valuesEqual`（Date/Buffer/数组）、`$type: 'array'` 等六处查询守卫。
+
 ### Removed
 - 原生构建不再产出 Linux ARM 预编译模块（`linux-arm64-gnu`、`linux-arm64-musl`、`linux-arm-gnu`）。`build-native.yml` 只保留 Linux x64（gnu/musl）；Linux ARM 用户按既有逻辑回退到 WASM/JS 引擎。
 
