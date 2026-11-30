@@ -97,7 +97,7 @@ chore: release vX.Y.Z
 4. Keep the pull request small and describe any breaking changes or security impact.
 5. A maintainer will review. Address review comments with new commits; do not force-push unless asked.
 
-CI runs the test suite on Linux, macOS, and Windows across Node 18/20/22/24. For tagged releases it builds native modules for Linux x64/arm64/armv7 (glibc and musl), macOS x64/arm64, and Windows x64/arm64.
+CI runs the test suite on Linux, macOS, and Windows across Node 18/20/22/24. For tagged releases it builds native modules for Linux x64 (glibc and musl), macOS x64/arm64, and Windows x64/arm64.
 
 ### Release tags
 

@@ -23,11 +23,6 @@ jobs:
             lib: lib
             ext: .so
             asset: jsql-neo-native.linux-x64-gnu.node
-          - os: ubuntu-24.04-arm
-            target: aarch64-unknown-linux-gnu
-            lib: lib
-            ext: .so
-            asset: jsql-neo-native.linux-arm64-gnu.node
           - os: macos-latest
             target: aarch64-apple-darwin
             lib: lib
@@ -49,18 +44,8 @@ jobs:
             ext: .dll
             asset: jsql-neo-native.win32-arm64-msvc.node
           - os: ubuntu-latest
-            target: armv7-unknown-linux-gnueabihf
-            lib: lib
-            ext: .so
-            asset: jsql-neo-native.linux-arm-gnu.node
-            cross: armv7
-          - os: ubuntu-latest
             target: x86_64-unknown-linux-musl
             asset: jsql-neo-native.linux-x64-musl.node
-            musl: true
-          - os: ubuntu-24.04-arm
-            target: aarch64-unknown-linux-musl
-            asset: jsql-neo-native.linux-arm64-musl.node
             musl: true
 
     steps:
@@ -106,28 +91,8 @@ jobs:
             cp target/release/libjsql_neo_native.so "/w/${{ matrix.asset }}"
           '
 
-      - name: Install armv7 cross toolchain
-        if: ${{ matrix.cross == 'armv7' }}
-        shell: bash
-        run: |
-          set -euo pipefail
-          sudo apt-get update
-          sudo apt-get install -y gcc-arm-linux-gnueabihf
-
-      - name: Build (armv7 cross)
-        if: ${{ matrix.cross == 'armv7' }}
-        shell: bash
-        env:
-          CARGO_TARGET_ARMV7_UNKNOWN_LINUX_GNUEABIHF_LINKER: arm-linux-gnueabihf-gcc
-        run: |
-          set -euo pipefail
-          cd nativesrc/jsql-neo-native
-          cargo build --release --target "${{ matrix.target }}"
-          cp "target/${{ matrix.target }}/release/${{ matrix.lib }}jsql_neo_native${{ matrix.ext }}" \
-             "../../${{ matrix.asset }}"
-
       - name: Smoke load test
-        if: ${{ !matrix.musl && matrix.cross != 'armv7' }}
+        if: ${{ !matrix.musl }}
         shell: bash
         run: |
           set -euo pipefail
