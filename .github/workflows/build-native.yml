@@ -168,16 +168,18 @@ jobs:
           [ -f jsql-neo-package.json ] && sha256sum jsql-neo-package.json >> SHA256SUMS || true
           cat SHA256SUMS
 
-      # 一个 job 一次性上传，不会再有 race condition
+      # 直接调用 gh，避免第三方 action 在 repository_dispatch 下把 commit 拼进 tag_name
       - name: Upload release
-        uses: softprops/action-gh-release@v3
-        with:
-          tag_name: ${{ inputs.tag || github.event.client_payload.tag || github.ref_name }}
-          prerelease: ${{ contains(inputs.tag || github.event.client_payload.tag || github.ref_name, '-fix.') }}
-          files: |
-            artifacts/*.node
-            artifacts/*.zip
-            artifacts/jsql-neo.d.ts
-            artifacts/jsql-neo-package.json
-            artifacts/SHA256SUMS
-          fail_on_unmatched_files: false
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ inputs.tag || github.event.client_payload.tag || github.ref_name }}
+        run: |
+          set -euo pipefail
+          if gh release view "$TAG" >/dev/null 2>&1; then
+            gh release upload "$TAG" artifacts/* --clobber
+          else
+            ARGS=(--title "$TAG" --notes "Backfilled native assets for $TAG")
+            if [[ "$TAG" == *-fix.* ]]; then ARGS+=(--prerelease); fi
+            gh release create "$TAG" artifacts/* "${ARGS[@]}"
+          fi
