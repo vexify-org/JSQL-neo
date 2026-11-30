@@ -94,6 +94,11 @@ SemVer applies: versions 0.x/3.x-beta are pre-1.0; from 4.0.0 onward the public 
   `createTable`（并发首写同一集合触发 ER_TABLE_EXISTS 即崩）、
   `dropDatabase` 的逐表 drop。测试进程本身作为哨兵：回归再现时 node 会
   在断言中途崩掉（非零退出）。
+
+### Pull requests
+- #587 — 修复 Mongo 兼容层更新路径的 Date/Buffer 损坏、schema 推断丢字段、`stop()`/`close()` 句柄泄漏、`_releaseLock` 锁 fd，以及 CI 在 Node 18 / Windows 上的整片失败。
+- #122 — 补回未随合并进入 main 的尾提交 `86fb5ee`，恢复 `$all: []`、零枚举键、`valuesEqual`（Date/Buffer/数组）、`$type: 'array'` 等六处查询守卫。
+
 ### Removed
 - 原生构建不再产出 Linux ARM 预编译模块（`linux-arm64-gnu`、`linux-arm64-musl`、`linux-arm-gnu`）。`build-native.yml` 只保留 Linux x64（gnu/musl）；Linux ARM 用户按既有逻辑回退到 WASM/JS 引擎。
 
