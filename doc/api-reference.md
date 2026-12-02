@@ -1,5 +1,7 @@
 # API 参考
 
+> 适用于 **v6.10.2**。
+
 ## Database
 
 ```js
@@ -34,6 +36,7 @@ interface DatabaseOptions {
   versioning?: boolean;                             // 行版本历史，默认 false
   wal?: boolean;                                    // 旧文件模式 WAL，默认 true；传 false 退回旧语义
   walCheckpointOps?: number;                        // WAL 累积多少条后自动检查点，默认 1000，0 禁用
+  walSyncInterval?: number;                         // WAL fsync 合并窗口 ms，默认 20；0 = 每条都 fsync
   isolationLevel?: 'READ_COMMITTED' | 'REPEATABLE_READ'; // 默认 READ_COMMITTED
   slowQueryThreshold?: number;                      // 慢查询阈值 ms，默认 100，<0 禁用
   fileLock?: boolean;                               // 文件锁，默认 false

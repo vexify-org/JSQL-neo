@@ -52,7 +52,7 @@ npm install jsql-neo
 - **Four wire protocols on one port** — `jsql serve` accepts MySQL, PostgreSQL, MongoDB and Redis clients; `mysql2`, `pg`, `mongodb` and `ioredis` connect directly
 - **Nearly dependency-free** — only `@vexify-org/yaggs` (CLI arg parsing); no native libs to compile, no system deps to install
 - **Three engines, same API** — `native` (Rust N-API), `wasm` (same Rust core), `js` (pure JS)
-- **Prebuilt where it matters** — native addons for Linux x64 (glibc / musl), macOS arm64 / x64 and Windows x64 / arm64; every other platform (including Linux ARM) falls back to the WASM / JS engine automatically
+- **Prebuilt where it matters** — native addons for Linux x64 (glibc / musl), macOS arm64 / x64 and Windows x64 / arm64. On other platforms (including Linux ARM) simply use the pure-JS `Database` or WASM `JSQL` entry — same API, no native build required
 - **O(1) primary-key lookups and updates** — hash index, no full-table scan; unindexed filters run in Rust
 
 > **Wire protocols** — MySQL, PostgreSQL, MongoDB and Redis share a single listener

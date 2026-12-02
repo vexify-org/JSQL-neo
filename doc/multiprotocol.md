@@ -1,5 +1,7 @@
 # 多协议服务器
 
+> 对应版本 **v6.10.2**。
+
 > 一个 TCP 端口，同时服务 MySQL / PostgreSQL / MongoDB / Redis 客户端，操作同一份数据。
 
 ## 快速开始
