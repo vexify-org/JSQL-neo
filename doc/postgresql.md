@@ -1,5 +1,7 @@
 # PostgreSQL 协议支持
 
+> 对应版本 **v6.10.2**。
+
 ## 支持的客户端
 
 `pg` (node-postgres)、`psql`、pgAdmin 4、DBeaver、TypeORM (postgres dialect)、Prisma、Knex、PostgREST 等。
