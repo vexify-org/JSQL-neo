@@ -52,6 +52,7 @@ npm install jsql-neo
 - **Four wire protocols on one port** — `jsql serve` accepts MySQL, PostgreSQL, MongoDB and Redis clients; `mysql2`, `pg`, `mongodb` and `ioredis` connect directly
 - **Nearly dependency-free** — only `@vexify-org/yaggs` (CLI arg parsing); no native libs to compile, no system deps to install
 - **Three engines, same API** — `native` (Rust N-API), `wasm` (same Rust core), `js` (pure JS)
+- **Prebuilt where it matters** — native addons for Linux x64 (glibc / musl), macOS arm64 / x64 and Windows x64 / arm64; every other platform (including Linux ARM) falls back to the WASM / JS engine automatically
 - **O(1) primary-key lookups and updates** — hash index, no full-table scan; unindexed filters run in Rust
 
 > **Wire protocols** — MySQL, PostgreSQL, MongoDB and Redis share a single listener
@@ -323,6 +324,7 @@ Detailed docs live in `doc/` — click to read.
 | [doc/sql-reference.md](doc/sql-reference.md) | SQL: statements, data types, functions, operators, indexes |
 | [doc/cli.md](doc/cli.md) | CLI: `jsql tui`, `jsql serve`, `jsql ui` |
 | [doc/changelog.md](doc/changelog.md) | Release notes |
+| [doc/release.md](doc/release.md) | Release process: versioning, tags, npm channels, backfilling |
 
 ---
 
@@ -331,6 +333,7 @@ Detailed docs live in `doc/` — click to read.
 Apache-2.0 License — contributions welcome!
 
 - **GitHub:** [vexify-org/JSQL-neo](https://github.com/vexify-org/JSQL-neo)
+- **Plugins:** [vexify-org/jsql-plugins](https://github.com/vexify-org/jsql-plugins) — e.g. `install-systemd` for systemd supervision
 - **Issues:** [Open an issue](https://github.com/vexify-org/JSQL-neo/issues)
 - **PRs:** Fork → branch → PR — thank you!
 - **Contributing:** [CONTRIBUTING.md](CONTRIBUTING.md)

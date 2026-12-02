@@ -1,6 +1,6 @@
 # 变更日志
 
-> 当前版本：**6.10.1**（2026-11-24）
+> 当前版本：**6.10.2**（2026-11-30）
 >
 > 本页按版本倒序汇总**关键 / 重要变更**（安全修复、数据损坏修复、新功能、破坏性变更）。
 > 逐条完整记录见根目录 [CHANGELOG.md](../CHANGELOG.md)。
@@ -8,6 +8,22 @@
 ## [Unreleased]
 
 > 尚未发布：本页仅在发版时由根目录 CHANGELOG.md 同步生成。
+
+## 6.10.2 — 2026-11-30
+
+### Changed
+- 原生构建矩阵补齐 Windows arm64（`win32-arm64-msvc.node`），移除 Linux ARM 预编译产物（自动回退 WASM / 纯 JS 引擎）。
+- CI 扩展到 Node 18/20/22/24 × Linux / macOS / Windows 全矩阵。
+- Release 产物新增 WASM 包、`jsql-neo.d.ts`、package 快照，全部纳入 `SHA256SUMS`。
+- 预发布统一走 `vX.Y.Z-fix.N` → npm `fix` 通道，不移动 `latest`。
+- 发布前检测 npm 上是否已有同版本，重复发布自动跳过。
+
+### Fixed
+- #587 Mongo 兼容层更新路径摧毁 Date/Buffer、更新新增字段重载后丢失、句柄泄漏，以及 CI 全矩阵失败。
+- #122 补回尾提交 `86fb5ee` 的六处查询守卫（`$all: []`、零枚举键、Date/Buffer 数组比较等）。
+
+### Removed
+- Linux ARM（arm64-gnu / arm64-musl / armv7）预编译产物。
 
 ## 6.10.1 — 2026-11-24
 

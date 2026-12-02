@@ -12,6 +12,8 @@ This project thrives because of the open-source community and tireless automatio
   - 🛡️ **MongoDB Persistence Fix**: Prevented schemaless collections from persisting as 4-byte stubs and reloading empty.
   - 🐞 **Critical Bug Fix (#107)**: Fixed `ObjectId` coercion to String that caused twin `_id`s to collide and documents to be silently dropped.
   - 🔧 **Legacy Compat Fix**: Fixed a missing `require('fs')` that prevented the legacy single-file compatibility path from ever running.
+  - 🛡️ **Update-Path Data Integrity (#587)**: Fixed updates destroying `Date` / `Buffer` values and update-added fields silently disappearing after reload; closed the lazy row-cache handles leaked by `stop()` / `close()`.
+  - 🔍 **Array Filter Semantics (#122)**: Restored `$all` / `$elemMatch`, `$type: 'array'`, ObjectId equality and `find` sorting behaviour.
   - *Veteran Developer (13+ years on GitHub)*
 
 ## 🤖 Automated Agents & Bots
