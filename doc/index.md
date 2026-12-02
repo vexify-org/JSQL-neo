@@ -18,6 +18,7 @@
 | [Redis](redis.md) | 数据类型、命令、TTL、快照 |
 | [列存（一键转换）](columnar.md) | 适用场景、限制、与 DuckDB 的真实基准 |
 | [变更日志](changelog.md) | 关键版本变更摘要 |
+| [发版流程](release.md) | 版本号、tag、npm 通道、产物补发 |
 | [根目录 CHANGELOG](../CHANGELOG.md) | 逐条完整变更记录 |
 | [README](../README.md) | 项目总览与快速开始 |
 
