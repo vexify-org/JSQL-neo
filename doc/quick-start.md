@@ -1,12 +1,12 @@
 # 快速开始
 
-> 适用于 **v6.10.2**。
+> 适用于 **v6.10.3**。
 
 ## 安装
 
 ```bash
 npm install jsql-neo
-npx jsql-neo --version   # jsql-neo v6.10.2
+npx jsql-neo --version   # jsql-neo v6.10.3
 ```
 
 ## 三行代码
