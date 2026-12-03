@@ -317,6 +317,10 @@ const cli = (yaggs || require('./yaggs-fallback').buildYaggsFallback(_pkg))({
       const srv = createMysqlServer(options);
       srv.listen();
       console.log(`jsql-neo MySQL server on ${options.host}:${options.port}${options.dataDir ? ' (data: ' + options.dataDir + ')' : ' (in-memory)'}`);
+      // #489：常驻分支同样要优雅关闭，与多协议 serve 路径一致。
+      const shutdown = () => srv.close(() => process.exit(0));
+      process.once('SIGINT', shutdown);
+      process.once('SIGTERM', shutdown);
     } else {
       const { createMultiServer } = require('../lib/multiserver');
       const srv = createMultiServer(options);
@@ -431,6 +435,10 @@ const cli = (yaggs || require('./yaggs-fallback').buildYaggsFallback(_pkg))({
       const port = await ui.start();
       const host = argv.host || ui.host;
       console.log(`JSQL-NEO web UI on http://${host}:${port} (data: ${ui.dataDir})${ui.authToken ? ' [auth]' : ''}`);
+      // #489：优雅关闭 web UI（含其缓存的引擎实例）。
+      const shutdown = () => { ui.stop(); process.exit(0); };
+      process.once('SIGINT', shutdown);
+      process.once('SIGTERM', shutdown);
       setInterval(() => {}, 1 << 30);
     } catch (e) { console.error(`Error: ${e.message}`); process.exitCode = 1; }
   })
@@ -464,6 +472,10 @@ const cli = (yaggs || require('./yaggs-fallback').buildYaggsFallback(_pkg))({
     });
     srv.listen();
     console.log(`jsql-neo Redis server on ${argv.host || '127.0.0.1'}:${argv.port != null ? argv.port : 6379}${argv['data-dir'] ? ' (data: ' + argv['data-dir'] + ')' : ''}`);
+    // #489：优雅关闭 Redis 服务端（含快照落盘）。
+    const shutdown = () => { srv.stop(); process.exit(0); };
+    process.once('SIGINT', shutdown);
+    process.once('SIGTERM', shutdown);
     setInterval(() => {}, 1 << 30);
   })
   .command('plugin', 'Plugin registry management (list, search, install, uninstall, info)', (sub) => {
