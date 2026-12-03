@@ -6,6 +6,20 @@ SemVer applies: versions 0.x/3.x-beta are pre-1.0; from 4.0.0 onward the public 
 
 ## [Unreleased]
 
+## [6.10.3] — 2026-12-03
+
+### Changed
+
+- 同步 `vexify-org/xql` v0.3.1 源码到 `lib/xql`：新增 `{ copy: true }` 结果拷贝防护（`xql(sql, { copy: true })`、`xql(sql, rows, { copy: true })`、`collection.query(sql, { copy: true })`），并顺手修掉 `index.js` 里遗留的 CRLF / NUL 字节。
+- `lib/xql` 保留 JSQL 侧既有修复（#406 索引身份缓存键等），与上游改动合并而非覆盖。
+
+### Fixed
+
+- #423 存储层错误码归一。
+- #489 CLI 优雅关闭。
+- #515 标量包裹窗口聚合。
+- #531 XQL 索引缓存失效导致同名集合重载后漏行。
+
 ## [6.10.2] — 2026-11-30
 
 ### Changed
