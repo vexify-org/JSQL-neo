@@ -90,11 +90,13 @@ function opMsg(doc) {
     });
     await call({ insert: 'af', documents: [{ n: 1 }, { n: 2 }], $db: 'test' });
     const add = await call({ aggregate: 'af', pipeline: [{ $addFields: { z: 5 } }], cursor: {}, $db: 'test' });
+    // MongoDB 的 $addFields/$set 会保留 _id，断言只校验原字段 n 与新增字段 z/y
+    const stripId = (docs) => (docs || []).map(d => { const o = { ...d }; delete o._id; return o; });
     ok('#328 $addFields 保留原字段并新增字段',
-      add.ok === 1 && JSON.stringify(add.cursor.firstBatch) === '[{"n":1,"z":5},{"n":2,"z":5}]', add);
+      add.ok === 1 && JSON.stringify(stripId(add.cursor.firstBatch)) === '[{"n":1,"z":5},{"n":2,"z":5}]', add);
     const set = await call({ aggregate: 'af', pipeline: [{ $set: { y: { $multiply: ['$n', 10] } } }], cursor: {}, $db: 'test' });
     ok('#328 $set 作为别名求值表达式',
-      set.ok === 1 && JSON.stringify(set.cursor.firstBatch) === '[{"n":1,"y":10},{"n":2,"y":20}]', set);
+      set.ok === 1 && JSON.stringify(stripId(set.cursor.firstBatch)) === '[{"n":1,"y":10},{"n":2,"y":20}]', set);
     const bogus = await call({ aggregate: 'af', pipeline: [{ $bogus: {} }], cursor: {}, $db: 'test' });
     ok('#328 未知 stage 仍报 40324', bogus.ok === 0 && bogus.code === 40324, bogus);
 

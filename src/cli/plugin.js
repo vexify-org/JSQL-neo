@@ -18,6 +18,13 @@ const REGISTRY_BASE = 'https://registry-beta.vexify.top';
 const PLUGIN_DIR = path.join(os.homedir(), '.jsql', 'plugins');
 const MAX_ARCHIVE_BYTES = 50 * 1024 * 1024;
 const MAX_ARCHIVE_ENTRIES = 10000;
+// #538：registry fetch 必须有超时，避免远端挂起时 CLI 永久卡住。
+// 可用 JSQL_REGISTRY_TIMEOUT_MS 覆盖（默认 15s）。
+const REGISTRY_TIMEOUT_MS = (() => {
+  const n = Number(process.env.JSQL_REGISTRY_TIMEOUT_MS);
+  return Number.isFinite(n) && n > 0 ? n : 15000;
+})();
+const registryFetch = (url, opts) => fetch(url, { ...opts, signal: AbortSignal.timeout(REGISTRY_TIMEOUT_MS) });
 
 // ─── 工具函数 ──────────────────────────────────────────────
 
@@ -110,7 +117,7 @@ async function apiRequest(action, params = {}) {
     if (v !== undefined && v !== null) url.searchParams.set(k, v);
   }
 
-  const res = await fetch(url.toString());
+  const res = await registryFetch(url.toString());
   const text = await res.text();
   const body = extractJson(text);
 
@@ -167,7 +174,7 @@ async function fetchWithRetry(url, retries = 3, baseDelay = 500) {
   if (isOffline()) throw offlineError('jsql plugin install', '插件包需要下载');
   for (let i = 0; i < retries; i++) {
     try {
-      const res = await fetch(url.toString());
+      const res = await registryFetch(url.toString());
       if (res.ok) return res;
       // 5xx / 429 可重试
       if ((res.status >= 500 || res.status === 429) && i < retries - 1) {
