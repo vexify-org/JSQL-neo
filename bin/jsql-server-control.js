@@ -117,7 +117,9 @@ async function start(opts = {}) {
   const configPath = opts.config || CONF_FILE;
   let cfg = { port: 3306, host: '127.0.0.1' };
   if (fs.existsSync(configPath)) {
-    try { cfg = Object.assign(cfg, JSON.parse(fs.readFileSync(configPath, 'utf8'))); } catch (e) {}
+    // B1: 配置损坏不能静默回退到默认值，否则可能连错端口/地址
+    try { cfg = Object.assign(cfg, JSON.parse(fs.readFileSync(configPath, 'utf8'))); }
+    catch (e) { console.warn(`[jsql] Warning: cannot parse config ${configPath}: ${e.message}; using defaults.`); }
   }
   if (opts.port != null) cfg.port = opts.port;
   if (opts.host != null) cfg.host = opts.host;
@@ -204,7 +206,8 @@ async function status(opts = {}) {
   }
   const pid = info.pid;
   let cfg = {};
-  try { cfg = JSON.parse(fs.readFileSync(CONF_FILE, 'utf8')); } catch (e) {}
+  try { cfg = JSON.parse(fs.readFileSync(CONF_FILE, 'utf8')); }
+  catch (e) { console.warn(`[jsql] Warning: cannot parse config ${CONF_FILE}: ${e.message}; using defaults.`); }
   const port = (opts.port != null ? opts.port : cfg.port) || 3306;
   const host = (opts.host != null ? opts.host : cfg.host) || '127.0.0.1';
   const up = await isPortOpen(port, host);
