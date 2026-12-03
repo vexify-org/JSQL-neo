@@ -314,6 +314,8 @@ Detailed docs live in `doc/` — click to read.
 |---|---|
 | [doc/index.md](doc/index.md) | Overview, architecture, concepts |
 | [doc/why.md](doc/why.md) | Why JSQL-NEO exists, design philosophy |
+| [doc/architecture.md](doc/architecture.md) | Layers, file map, read/write paths, engine selection |
+| [doc/comparison.md](doc/comparison.md) | Engineering metrics vs the li compiler project |
 | [doc/quick-start.md](doc/quick-start.md) | Install, API basics, Web UI |
 | [doc/multiprotocol.md](doc/multiprotocol.md) | One-port multi-protocol server, sniffing logic |
 | [doc/mysql.md](doc/mysql.md) | MySQL protocol: auth, system vars, syntax, FAQ |
@@ -322,6 +324,7 @@ Detailed docs live in `doc/` — click to read.
 | [doc/redis.md](doc/redis.md) | Redis protocol: data types, commands, TTL, snapshots |
 | [doc/api-reference.md](doc/api-reference.md) | Full API: `Database`, `executeSQL`, config options |
 | [doc/sql-reference.md](doc/sql-reference.md) | SQL: statements, data types, functions, operators, indexes |
+| [doc/xql-language.md](doc/xql-language.md) | XQL: in-process array query language reference |
 | [doc/cli.md](doc/cli.md) | CLI: `jsql tui`, `jsql serve`, `jsql ui` |
 | [doc/changelog.md](doc/changelog.md) | Release notes |
 | [doc/release.md](doc/release.md) | Release process: versioning, tags, npm channels, backfilling |

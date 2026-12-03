@@ -8,8 +8,11 @@
 | --- | --- |
 | [快速开始](quick-start.md) | 安装、最小示例、Web UI |
 | [为什么做 JSQL-NEO](why.md) | 设计取舍与定位 |
+| [架构总览](architecture.md) | 分层图、目录地图、读写路径、引擎选择 |
+| [对照：JSQL-NEO vs li](comparison.md) | 工程指标对比与差距分析 |
 | [API 参考](api-reference.md) | `Database` / `Table` / `executeSQL` / 配置项、安全策略 |
 | [SQL 参考](sql-reference.md) | DDL / DML / 类型 / 完整函数清单 / 运算符 / 索引 |
+| [XQL 语言参考](xql-language.md) | 进程内数组查询层：语法、函数、限制 |
 | [CLI 命令](cli.md) | `serve` / `tui` / `ui` / `native` / `star` / `update` / `plugin`、离线模式 |
 | [多协议服务器](multiprotocol.md) | 单端口四协议、首包嗅探逻辑 |
 | [MySQL](mysql.md) | 认证、系统变量、语法、FAQ |
