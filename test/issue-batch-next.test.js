@@ -86,6 +86,30 @@ const rows = (r) => r.rows;
     await db.stop();
   });
 
+  await t('#520 ORDER BY 相关子查询按外层行逐行重算', async () => {
+    const db = mk();
+    await db.query('CREATE TABLE a (id INTEGER PRIMARY KEY, name TEXT)');
+    await db.query('CREATE TABLE b (id INTEGER PRIMARY KEY, aid INTEGER, tag TEXT)');
+    await db.insert('a', [{id:1,name:'alice'},{id:2,name:'bob'},{id:3,name:'carol'},{id:4,name:'dave'}]);
+    await db.insert('b', [{id:1,aid:1,tag:'p'},{id:2,aid:1,tag:'q'},{id:3,aid:3,tag:'r'},{id:4,aid:4,tag:'t1'}]);
+    // count: alice=2, bob=0, carol=1, dave=1 → 降序 alice,carol,dave,bob
+    const r = await db.query('SELECT name FROM a ORDER BY (SELECT COUNT(*) FROM b WHERE b.aid = a.id) DESC, name');
+    assert.deepStrictEqual(r.rows.map(x => x[0]), ['alice','carol','dave','bob']);
+    await db.stop();
+  });
+
+  await t('#520 ORDER BY 相关子查询升序', async () => {
+    const db = mk();
+    await db.query('CREATE TABLE o (id INT PRIMARY KEY, uid INT)');
+    await db.query('CREATE TABLE u (id INT PRIMARY KEY, name TEXT)');
+    await db.query("INSERT INTO u VALUES (1,'a'),(2,'b'),(3,'c')");
+    await db.query('INSERT INTO o VALUES (1,1),(2,1),(3,2),(4,3),(5,3)');
+    // count: a=2, b=1, c=2 → 升序 b(1),a(2),c(2)
+    const r = await db.query('SELECT name FROM u ORDER BY (SELECT COUNT(*) FROM o WHERE o.uid=u.id) ASC, name');
+    assert.deepStrictEqual(r.rows.map(x => x[0]), ['b','a','c']);
+    await db.stop();
+  });
+
   await t('#415 RENAME COLUMN 迁移 DEFAULT（防回退）', async () => {
     const db = mk();
     await q(db, "CREATE TABLE u(id INT PRIMARY KEY, name TEXT DEFAULT 'anon')");
