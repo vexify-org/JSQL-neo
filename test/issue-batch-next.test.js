@@ -171,6 +171,31 @@ const rows = (r) => r.rows;
     await db.stop();
   });
 
+  await t('#520 延伸：非相关子查询作聚合参数', async () => {
+    const db = mk();
+    await q(db, 'CREATE TABLE a (id INTEGER PRIMARY KEY)');
+    await q(db, 'CREATE TABLE b (id INTEGER PRIMARY KEY, amt INT)');
+    await q(db, 'INSERT INTO a VALUES (1),(2),(3),(4)');
+    await q(db, 'INSERT INTO b VALUES (1,100),(2,200),(3,300),(4,400)');
+    // (SELECT MAX(amt) FROM b)=400，每行一个 → SUM=1600, COUNT=4, AVG=400
+    assert.deepStrictEqual(rows(await q(db, 'SELECT SUM((SELECT MAX(amt) FROM b)) FROM a')), [[1600]]);
+    assert.deepStrictEqual(rows(await q(db, 'SELECT COUNT((SELECT MAX(amt) FROM b)) FROM a')), [[4]]);
+    assert.deepStrictEqual(rows(await q(db, 'SELECT AVG((SELECT MAX(amt) FROM b)) FROM a')), [[400]]);
+    await db.stop();
+  });
+
+  await t('#520 延伸：窗口 PARTITION BY 相关子查询逐行重算', async () => {
+    const db = mk();
+    await q(db, 'CREATE TABLE a (id INTEGER PRIMARY KEY, grp INT)');
+    await q(db, 'CREATE TABLE b (id INTEGER PRIMARY KEY, aid INTEGER, amt INT)');
+    await q(db, 'INSERT INTO a VALUES (1,10),(2,10),(3,20),(4,20)');
+    await q(db, 'INSERT INTO b VALUES (1,1,100),(2,1,200),(3,3,300),(4,4,400)');
+    // PARTITION BY (SELECT a.grp FROM a WHERE a.id=b.aid)：b1/b2→grp10=300, b3/b4→grp20=700
+    const r = rows(await q(db, 'SELECT b.id, SUM(b.amt) OVER (PARTITION BY (SELECT a.grp FROM a WHERE a.id=b.aid)) s FROM b ORDER BY b.id'));
+    assert.deepStrictEqual(r, [[1,300],[2,300],[3,700],[4,700]]);
+    await db.stop();
+  });
+
   await t('#415 RENAME COLUMN 迁移 DEFAULT（防回退）', async () => {
     const db = mk();
     await q(db, "CREATE TABLE u(id INT PRIMARY KEY, name TEXT DEFAULT 'anon')");
