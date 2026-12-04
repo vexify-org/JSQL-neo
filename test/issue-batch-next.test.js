@@ -134,6 +134,43 @@ const rows = (r) => r.rows;
     await db.stop();
   });
 
+  await t('#520 延伸：聚合参数内相关子查询逐行重算', async () => {
+    const db = mk();
+    await q(db, 'CREATE TABLE a (id INTEGER PRIMARY KEY)');
+    await q(db, 'CREATE TABLE b (id INTEGER PRIMARY KEY, aid INTEGER)');
+    await q(db, 'INSERT INTO a VALUES (1),(2),(3),(4)');
+    await q(db, 'INSERT INTO b VALUES (1,1),(2,1),(3,3),(4,4)');
+    // 每行 count: id1=2,id2=0,id3=1,id4=1 → SUM=4, AVG=1, MAX=2
+    assert.deepStrictEqual(rows(await q(db, 'SELECT SUM((SELECT COUNT(*) FROM b WHERE b.aid=a.id)) FROM a')), [[4]]);
+    assert.deepStrictEqual(rows(await q(db, 'SELECT AVG((SELECT COUNT(*) FROM b WHERE b.aid=a.id)) FROM a')), [[1]]);
+    assert.deepStrictEqual(rows(await q(db, 'SELECT MAX((SELECT COUNT(*) FROM b WHERE b.aid=a.id)) FROM a')), [[2]]);
+    await db.stop();
+  });
+
+  await t('#520 延伸：DISTINCT 投影相关子查询逐行重算', async () => {
+    const db = mk();
+    await q(db, 'CREATE TABLE a (id INTEGER PRIMARY KEY, grp INT)');
+    await q(db, 'CREATE TABLE b (id INTEGER PRIMARY KEY, aid INTEGER)');
+    await q(db, 'INSERT INTO a VALUES (1,10),(2,10),(3,20),(4,20)');
+    await q(db, 'INSERT INTO b VALUES (1,1),(2,1),(3,3),(4,4)');
+    const r = rows(await q(db, 'SELECT DISTINCT (SELECT grp FROM a WHERE a.id=b.aid) g FROM b ORDER BY g'));
+    assert.deepStrictEqual(r, [[10],[20]]);
+    await db.stop();
+  });
+
+  await t('#520 延伸：窗口 ORDER BY 相关子查询逐行重算', async () => {
+    const db = mk();
+    await q(db, 'CREATE TABLE a (id INTEGER PRIMARY KEY, name TEXT)');
+    await q(db, 'CREATE TABLE b (id INTEGER PRIMARY KEY, aid INTEGER)');
+    await q(db, "INSERT INTO a VALUES (1,'alice'),(2,'bob'),(3,'carol'),(4,'dave')");
+    await q(db, 'INSERT INTO b VALUES (1,1),(2,1),(3,3),(4,4)');
+    // count: alice=2,bob=0,carol=1,dave=1 → 降序 rn: alice=1,carol=2,dave=3,bob=4
+    const r = rows(await q(db, 'SELECT name, ROW_NUMBER() OVER (ORDER BY (SELECT COUNT(*) FROM b WHERE b.aid=a.id) DESC) rn FROM a'));
+    const m = Object.fromEntries(r);
+    assert.deepStrictEqual(m, { alice:1, carol:2, dave:3, bob:4 });
+    await db.stop();
+  });
+
   await t('#415 RENAME COLUMN 迁移 DEFAULT（防回退）', async () => {
     const db = mk();
     await q(db, "CREATE TABLE u(id INT PRIMARY KEY, name TEXT DEFAULT 'anon')");
