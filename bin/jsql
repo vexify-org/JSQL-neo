@@ -270,7 +270,10 @@ const cli = (yaggs || require('./yaggs-fallback').buildYaggsFallback(_pkg))({
       if (ext === '.sql') {
         result = await migrate.importDumpFile(db, file, { strict: !!argv.strict });
       } else if (ext === '.json') {
-        const data = JSON.parse(fs.readFileSync(file, 'utf8'));
+        // #354：不要把文件先 JSON.parse 成对象再传入——那样 BigInt marker
+        // ({__jsql_bigint__:"..."}) 不会还原，>2^53 整数列导入会抛 1292。
+        // 直接传文本，让 importFromJSON 走 bigintJson.parse（含 BOM 剥离与 reviver）。
+        const data = fs.readFileSync(file, 'utf8');
         result = await migrate.importFromJSON(db, data);
       } else if (ext === '.csv') {
         if (!argv.table) throw new Error('CSV import requires --table <name>');
