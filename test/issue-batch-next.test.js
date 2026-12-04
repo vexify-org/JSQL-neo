@@ -110,6 +110,30 @@ const rows = (r) => r.rows;
     await db.stop();
   });
 
+  await t('#520 HAVING 相关子查询按分组行重算', async () => {
+    const db = mk();
+    await db.query('CREATE TABLE a (id INTEGER PRIMARY KEY, name TEXT)');
+    await db.query('CREATE TABLE b (id INTEGER PRIMARY KEY, aid INTEGER)');
+    await db.query("INSERT INTO a VALUES (1,'alice'),(2,'bob'),(3,'carol'),(4,'dave')");
+    await db.query('INSERT INTO b VALUES (1,1),(2,1),(3,3),(4,4)');
+    const r = await db.query('SELECT a.name FROM a WHERE a.id IN (SELECT aid FROM b) GROUP BY a.name HAVING (SELECT COUNT(*) FROM b WHERE b.aid = a.id) > 0');
+    assert.deepStrictEqual(r.rows.map(x => x[0]).sort(), ['alice','carol','dave']);
+    await db.stop();
+  });
+
+  await t('#520 GROUP BY 别名指向相关子查询按行重算', async () => {
+    const db = mk();
+    await db.query('CREATE TABLE a (id INTEGER PRIMARY KEY)');
+    await db.query('CREATE TABLE b (id INTEGER PRIMARY KEY, aid INTEGER)');
+    await db.query('INSERT INTO a VALUES (1),(2),(3),(4)');
+    await db.query('INSERT INTO b VALUES (1,1),(2,1),(3,3),(4,4)');
+    // 每行 g: id1=2, id2=0, id3=1, id4=1 → 分组 g=0:1行, g=1:2行, g=2:1行
+    const r = await db.query('SELECT (SELECT COUNT(*) FROM b WHERE b.aid = a.id) g, COUNT(*) c FROM a GROUP BY g');
+    const pairs = r.rows.map(x => [x[0], x[1]]).sort((p, q) => p[0] - q[0]);
+    assert.deepStrictEqual(pairs, [[0,1],[1,2],[2,1]]);
+    await db.stop();
+  });
+
   await t('#415 RENAME COLUMN 迁移 DEFAULT（防回退）', async () => {
     const db = mk();
     await q(db, "CREATE TABLE u(id INT PRIMARY KEY, name TEXT DEFAULT 'anon')");
