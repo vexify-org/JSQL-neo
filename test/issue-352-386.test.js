@@ -1,6 +1,7 @@
 const assert = require('assert');
 const net = require('net');
-const { createPgServer } = require('../lib/pg_server.js');
+const crypto = require('crypto');
+const { createPgServer, pgFormatValue } = require('../lib/pg_server.js');
 
 let passed = 0, failed = 0;
 async function t(name, fn) {
@@ -244,6 +245,142 @@ async function withServer(fn) {
       assert.strictEqual(vals[0], '\\x616263', `bytea 值应为 \\x616263，实际 ${vals[0]}`);
       c.sock.destroy();
     });
+  });
+
+  // audit7 H3-16：标准 PG/ libpq 的 MD5 口径 inner=md5(password||username)，salt 只参与外层
+  await t('audit7 H3-16 标准 PG MD5 证明（md5(pw||user) 内层）可通过认证', async () => {
+    const srv = createPgServer({
+      port: 0, host: '127.0.0.1', dataDir: ':memory:',
+      auth: { postgres: { password: 'secret' } }, authMethod: 'md5'
+    });
+    await new Promise((r) => srv.listen(r));
+    try {
+      const sock = net.connect(srv.address.port, '127.0.0.1');
+      await new Promise((r) => sock.on('connect', r));
+      const rd = pgReader(sock);
+      sock.write(pgStartup({ user: 'postgres', database: 'app' }));
+      let salt = null;
+      for (;;) {
+        const p = await rd.read(1500);
+        if (!p) break;
+        if (p.type === 0x52 && p.payload.readInt32BE(0) === 5) { salt = p.payload.slice(4, 8); break; }
+        if (p.type === 0x45) break;
+      }
+      assert.ok(salt, '未收到 AuthenticationMD5Password');
+      const saltHex = salt.toString('hex');
+      const md5hex = (b) => crypto.createHash('md5').update(b).digest('hex');
+      const inner = md5hex(Buffer.from('secretpostgres', 'utf8'));
+      const resp = 'md5' + md5hex(Buffer.from(inner + saltHex, 'utf8'));
+      sock.write(pgMsg(0x70, Buffer.concat([Buffer.from(resp, 'utf8'), Buffer.from([0])])));
+      const out = [];
+      for (;;) { const p = await rd.read(1500); if (!p) break; out.push(p); if (p.type === 0x5a || p.type === 0x45) break; }
+      assert.ok(!out.some((p) => p.type === 0x45), '标准 PG MD5 证明不应被 ErrorResponse 拒绝');
+      assert.ok(out.some((p) => p.type === 0x5a), '认证成功应有 ReadyForQuery');
+      sock.destroy();
+    } finally { srv.close(); }
+  });
+
+  // audit7 H3-17：CREATE VIEW / DROP VIEW 的 CommandComplete tag 按命令类型回包
+  await t('audit7 H3-17 CREATE VIEW / DROP VIEW CommandComplete tag', async () => {
+    await withServer(async (srv) => {
+      const c = await pgConnect(srv.address.port);
+      c.sock.write(queryMsg('CREATE TABLE t (a int, b text)'));
+      await pgDrain(c.rd);
+      c.sock.write(queryMsg('CREATE VIEW v1 AS SELECT a FROM t'));
+      let frames = await pgDrain(c.rd);
+      let tags = frames.filter((f) => f.type === 0x43).map((f) => f.payload.slice(0, -1).toString());
+      assert.deepStrictEqual(tags, ['CREATE VIEW'], `CREATE VIEW tag 不符：${JSON.stringify(tags)}`);
+      c.sock.write(queryMsg('DROP VIEW v1'));
+      frames = await pgDrain(c.rd);
+      tags = frames.filter((f) => f.type === 0x43).map((f) => f.payload.slice(0, -1).toString());
+      assert.deepStrictEqual(tags, ['DROP VIEW'], `DROP VIEW tag 不符：${JSON.stringify(tags)}`);
+      c.sock.destroy();
+    });
+  });
+
+  // audit7 H3-18：EXPLAIN 计划结果行必须经 RowDescription/DataRow 下发，不能只回 OK
+  await t('audit7 H3-18 EXPLAIN 回 RowDescription/DataRow/EXPLAIN n', async () => {
+    await withServer(async (srv) => {
+      const c = await pgConnect(srv.address.port);
+      c.sock.write(queryMsg('CREATE TABLE t (a int, b text)'));
+      await pgDrain(c.rd);
+      c.sock.write(queryMsg("INSERT INTO t VALUES (1,'x')"));
+      await pgDrain(c.rd);
+      c.sock.write(queryMsg('EXPLAIN SELECT * FROM t'));
+      const frames = await pgDrain(c.rd);
+      assert.ok(frames.some((f) => f.type === 0x54), '缺 RowDescription');
+      assert.ok(frames.some((f) => f.type === 0x44), '缺 DataRow 计划行');
+      const cc = frames.find((f) => f.type === 0x43);
+      assert.ok(cc, '缺 CommandComplete');
+      assert.ok(/^EXPLAIN \d+$/.test(cc.payload.slice(0, -1).toString()),
+        `CommandComplete tag 应为 EXPLAIN n，实际 ${cc.payload.slice(0, -1).toString()}`);
+      c.sock.destroy();
+    });
+  });
+
+  // audit7 H3-19：扩展批次中首个 Execute 报错后，后续排队 Execute 应被丢弃，仅一个 ErrorResponse
+  await t('audit7 H3-19 批次 Execute 报错后丢弃后续 Execute，仅一个 ErrorResponse', async () => {
+    await withServer(async (srv) => {
+      const c = await pgConnect(srv.address.port);
+      const i16 = (v) => { const b = Buffer.alloc(2); b.writeInt16BE(v, 0); return b; };
+      c.sock.write(parseMsg('s1', 'SELECT * FROM no_such_table', []));
+      await pgDrain(c.rd);
+      c.sock.write(pgMsg(0x42, Buffer.concat([cstr('p1'), cstr('s1'), i16(0), i16(0)])));
+      c.sock.write(pgMsg(0x42, Buffer.concat([cstr('p2'), cstr('s1'), i16(0), i16(0)])));
+      await pgDrain(c.rd);
+      c.sock.write(pgMsg(0x45, cstr('p1')));
+      c.sock.write(pgMsg(0x45, cstr('p2')));
+      c.sock.write(pgMsg(0x53, Buffer.alloc(0)));
+      const frames = await pgDrain(c.rd);
+      const errs = frames.filter((f) => f.type === 0x45);
+      assert.strictEqual(errs.length, 1, `应只有一个 ErrorResponse，实际 ${errs.length}`);
+      assert.ok(frames.some((f) => f.type === 0x5a), 'Sync 后应有 ReadyForQuery');
+      c.sock.destroy();
+    });
+  });
+
+  // audit7 H3-20a：default_transaction_read_only=on 后写语句被拒（25006）
+  await t('audit7 H3-20 default_transaction_read_only 拒绝写语句 (25006)', async () => {
+    await withServer(async (srv) => {
+      const c = await pgConnect(srv.address.port);
+      c.sock.write(queryMsg('CREATE TABLE ro (a int)'));
+      await pgDrain(c.rd);
+      c.sock.write(queryMsg('SET default_transaction_read_only = on'));
+      await pgDrain(c.rd);
+      c.sock.write(queryMsg('INSERT INTO ro VALUES (3)'));
+      const frames = await pgDrain(c.rd);
+      const e = frames.find((f) => f.type === 0x45);
+      assert.ok(e, '只读事务下 INSERT 应回 ErrorResponse');
+      assert.strictEqual(pgErrorFields(e).C, '25006', `SQLSTATE 应为 25006，实际 ${pgErrorFields(e).C}`);
+      c.sock.destroy();
+    });
+  });
+
+  // audit7 H3-20b：bytea_output=escape 时 bytea 文本按 escape 格式输出
+  await t('audit7 H3-20 bytea_output=escape 按 escape 格式输出', async () => {
+    await withServer(async (srv) => {
+      const c = await pgConnect(srv.address.port);
+      c.sock.write(queryMsg('CREATE TABLE ba2 (payload BYTEA)'));
+      await pgDrain(c.rd);
+      c.sock.write(queryMsg("INSERT INTO ba2 VALUES ('a b')"));
+      await pgDrain(c.rd);
+      c.sock.write(queryMsg("SET bytea_output = 'escape'"));
+      await pgDrain(c.rd);
+      c.sock.write(queryMsg('SELECT payload FROM ba2'));
+      const frames = await pgDrain(c.rd);
+      const d = frames.find((f) => f.type === 0x44);
+      assert.ok(d, '缺 DataRow');
+      assert.strictEqual(parseD(d)[0], 'a b', `escape 格式应保留可打印 ASCII，实际 ${parseD(d)[0]}`);
+      c.sock.destroy();
+    });
+  });
+
+  // audit7 H3-20c：timezone GUC 参与时间戳文本展示（UTC 与 +8 区对照，非法时区回退 UTC）
+  await t('audit7 H3-20 timezone GUC 影响时间戳文本展示', async () => {
+    const d = new Date('2026-01-01T00:00:00Z');
+    assert.strictEqual(pgFormatValue(d, 'timestamp', { timezone: 'UTC' }), '2026-01-01 00:00:00');
+    assert.strictEqual(pgFormatValue(d, 'timestamp', { timezone: 'Asia/Shanghai' }), '2026-01-01 08:00:00');
+    assert.strictEqual(pgFormatValue(d, 'timestamp', { timezone: 'Mars/Phobos' }), '2026-01-01 00:00:00');
   });
 
   console.log(`\n${passed} passed, ${failed} failed`);
