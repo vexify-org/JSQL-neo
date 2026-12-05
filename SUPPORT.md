@@ -8,8 +8,11 @@
 | To ask "how do I…" | [Open a question](https://github.com/vexify-org/JSQL-neo/issues/new?template=question.yml) |
 | To report a bug | [Bug report](https://github.com/vexify-org/JSQL-neo/issues/new?template=bug_report.yml) |
 | To request a feature | [Feature request](https://github.com/vexify-org/JSQL-neo/issues/new?template=feature_request.yml) |
+| To reach a human privately | **support@vexify.top** |
 | To report a vulnerability | **Privately** via [SECURITY.md](SECURITY.md) — never a public issue |
 | Plugin help (`install-systemd`, …) | [vexify-org/jsql-plugins](https://github.com/vexify-org/jsql-plugins) |
+
+Email is best for private or account-specific matters; technical questions belong in an issue so the answer helps everyone.
 
 Search [existing issues](https://github.com/vexify-org/JSQL-neo/issues?q=is%3Aissue) before opening a new one. Duplicates are closed with a link to the original.
 
