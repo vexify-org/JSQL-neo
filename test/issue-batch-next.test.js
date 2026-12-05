@@ -196,6 +196,19 @@ const rows = (r) => r.rows;
     await db.stop();
   });
 
+  await t('DISTINCT + 整表聚合不与去重顺序冲突', async () => {
+    const db = mk();
+    await q(db, 'CREATE TABLE t (id INT, dept TEXT)');
+    await q(db, "INSERT INTO t VALUES (1,'A'),(2,'B'),(3,'A'),(4,'B'),(5,'C')");
+    // 聚合输出天然单行，DISTINCT 去重块不得在聚合前逐行算 COUNT(*)→1
+    assert.deepStrictEqual(rows(await q(db, 'SELECT DISTINCT COUNT(*) FROM t')), [[5]]);
+    assert.deepStrictEqual(rows(await q(db, 'SELECT DISTINCT SUM(id) FROM t')), [[15]]);
+    assert.deepStrictEqual(rows(await q(db, 'SELECT DISTINCT AVG(id) FROM t')), [[3]]);
+    // 普通 DISTINCT 列不受影响
+    assert.deepStrictEqual(rows(await q(db, 'SELECT DISTINCT dept FROM t ORDER BY dept')), [['A'],['B'],['C']]);
+    await db.stop();
+  });
+
   await t('#415 RENAME COLUMN 迁移 DEFAULT（防回退）', async () => {
     const db = mk();
     await q(db, "CREATE TABLE u(id INT PRIMARY KEY, name TEXT DEFAULT 'anon')");
