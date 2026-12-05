@@ -27,6 +27,8 @@
 | [贡献者](../CONTRIBUTORS.md) | 维护者与贡献记录 |
 | [插件](../PLUGINS.md) | 插件清单、`install-systemd` 等 |
 | [行为准则](../CODE_OF_CONDUCT.md) | 社区行为规范 |
+| [支持](../SUPPORT.md) | 求助渠道、支持版本范围 |
+| [治理](../GOVERNANCE.md) | 角色、决策方式、发版职责 |
 | [安全策略](../SECURITY.md) | 漏洞报告流程与支持版本 |
 | [根目录 CHANGELOG](../CHANGELOG.md) | 逐条完整变更记录 |
 | [README](../README.md) | 项目总览与快速开始 |

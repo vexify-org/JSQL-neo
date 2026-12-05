@@ -1,0 +1,42 @@
+name: Question / usage help
+description: Ask how to use JSQL-NEO (not a bug report)
+title: "[question] "
+labels: ["question"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Usage questions are welcome. Please read the docs first:
+        [quick start](https://github.com/vexify-org/JSQL-neo/blob/main/doc/quick-start.md),
+        [API reference](https://github.com/vexify-org/JSQL-neo/blob/main/doc/api-reference.md),
+        [SQL reference](https://github.com/vexify-org/JSQL-neo/blob/main/doc/sql-reference.md).
+
+  - type: textarea
+    id: goal
+    attributes:
+      label: What are you trying to achieve?
+    validations:
+      required: true
+
+  - type: textarea
+    id: tried
+    attributes:
+      label: What have you tried?
+      description: Code, config or commands, plus what happened.
+      render: javascript
+    validations:
+      required: true
+
+  - type: input
+    id: version
+    attributes:
+      label: Version
+      placeholder: "6.10.3"
+
+  - type: checkboxes
+    id: checks
+    attributes:
+      label: Checklist
+      options:
+        - label: I read the quick start and searched existing issues.
+          required: true

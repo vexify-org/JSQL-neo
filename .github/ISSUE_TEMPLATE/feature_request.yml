@@ -1,0 +1,76 @@
+name: Feature request
+description: Propose a capability, API or workflow improvement
+title: "[feature] "
+labels: ["enhancement"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Before opening a request, check the [documentation index](https://github.com/vexify-org/JSQL-neo/blob/main/doc/index.md)
+        and the [roadmap items](https://github.com/vexify-org/JSQL-neo/blob/main/doc/OPEN-ISSUES-TODO.md).
+
+  - type: textarea
+    id: problem
+    attributes:
+      label: Problem
+      description: What are you trying to do, and what blocks you today? Describe the use case, not only the solution.
+    validations:
+      required: true
+
+  - type: textarea
+    id: proposal
+    attributes:
+      label: Proposed solution
+      description: API sketch, SQL syntax, CLI flags or configuration you have in mind.
+    validations:
+      required: true
+
+  - type: dropdown
+    id: area
+    attributes:
+      label: Area
+      multiple: true
+      options:
+        - Storage engine / WAL
+        - SQL parser or executor
+        - XQL (in-process query)
+        - MySQL protocol
+        - PostgreSQL protocol
+        - MongoDB protocol
+        - Redis protocol
+        - CLI / TUI / Web UI
+        - WASM / browser
+        - Native module / build
+        - Plugins
+        - Documentation
+    validations:
+      required: true
+
+  - type: textarea
+    id: alternatives
+    attributes:
+      label: Alternatives considered
+      description: Workarounds you use today, or other tools that solve this.
+
+  - type: dropdown
+    id: breaking
+    attributes:
+      label: Would this require a breaking change?
+      options:
+        - "No"
+        - "Yes"
+        - Not sure
+    validations:
+      required: true
+
+  - type: checkboxes
+    id: checks
+    attributes:
+      label: Checklist
+      options:
+        - label: I searched existing issues and discussions for this request.
+          required: true
+        - label: I read the relevant documentation page for this area.
+          required: true
+        - label: I can help implement or test this.
+          required: false
