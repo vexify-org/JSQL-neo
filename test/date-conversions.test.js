@@ -17,6 +17,7 @@ function ok(name, cond, got) {
 (async () => {
   const db = new Database(':memory:', { autoSave: false });
   const q = async (sql) => (await executeSQL(db, sql, { safety: false })).rows[0][0];
+  const qrow = async (sql) => (await executeSQL(db, sql, { safety: false })).rows[0];
 
   // ---------- TO_DAYS / FROM_DAYS ----------
   ok('TO_DAYS epoch = 719528', await q("SELECT TO_DAYS('1970-01-01')") === 719528, null);
@@ -49,6 +50,38 @@ function ok(name, cond, got) {
     await q("SELECT SEC_TO_TIME(TIME_TO_SEC('50:01:02'))") === '50:01:02', null);
   ok('TIME_TO_SEC 非法 → NULL', await q("SELECT TIME_TO_SEC('bad')") === null, null);
   ok('SEC_TO_TIME(NULL) → NULL', await q('SELECT SEC_TO_TIME(NULL)') === null, null);
+
+  // ---------- audit7 H2-6：TIMESTAMP() 单参数保留 datetime 串的时分秒 ----------
+  ok("TIMESTAMP('2020-01-01 10:20:30') 保留时间部分",
+    await q("SELECT TIMESTAMP('2020-01-01 10:20:30')") === '2020-01-01 10:20:30', null);
+  ok('TIMESTAMP 两参数形式不变',
+    await q("SELECT TIMESTAMP('2020-01-01','10:20:30')") === '2020-01-01 10:20:30', null);
+  ok('TIMESTAMP 纯日期仍为 00:00:00',
+    await q("SELECT TIMESTAMP('2020-01-01')") === '2020-01-01 00:00:00', null);
+
+  // ---------- audit7 H2-7：MAKEDATE 遇 NULL 参数返回 NULL ----------
+  ok('MAKEDATE(NULL, 5) → NULL', await q('SELECT MAKEDATE(NULL, 5)') === null, null);
+  ok('MAKEDATE(2020, NULL) → NULL', await q('SELECT MAKEDATE(2020, NULL)') === null, null);
+  ok('MAKEDATE(2020, 5) 正常', await q('SELECT MAKEDATE(2020, 5)') === '2020-01-05', null);
+
+  // ---------- audit7 H2-9：TIME_TO_SEC 接受小数秒 ----------
+  ok("TIME_TO_SEC('01:30:30.5') = 5430.5",
+    await q("SELECT TIME_TO_SEC('01:30:30.5')") === 5430.5, null);
+  ok('TIME_TO_SEC 微秒小数部分不丢',
+    Math.abs(await q("SELECT TIME_TO_SEC('01:30:30.123456')") - 5430.123456) < 1e-6, null);
+
+  // ---------- audit7 H2-12：SEC_TO_TIME 保留小数秒（微秒） ----------
+  ok('SEC_TO_TIME(3661.5) 带 .500000',
+    await q('SELECT SEC_TO_TIME(3661.5)') === '01:01:01.500000', null);
+  ok('SEC_TO_TIME(3661.25) 带 .250000',
+    await q('SELECT SEC_TO_TIME(3661.25)') === '01:01:01.250000', null);
+  ok('SEC_TO_TIME 整秒不附加小数部分',
+    await q('SELECT SEC_TO_TIME(45045)') === '12:30:45', null);
+
+  // ---------- audit7 H2-13：EXTRACT 支持 QUARTER / DAYOFYEAR ----------
+  const ext = await qrow("SELECT EXTRACT(QUARTER FROM '2020-05-01'), EXTRACT(DAYOFYEAR FROM '2020-03-05')");
+  ok('EXTRACT(QUARTER FROM 2020-05-01) = 2', ext[0] === 2, ext);
+  ok('EXTRACT(DAYOFYEAR FROM 2020-03-05) = 65', ext[1] === 65, ext);
 
   console.log(`\n${pass} passed, ${fail} failed`);
   process.exit(fail === 0 ? 0 : 1);
