@@ -118,6 +118,68 @@ async function updateOne(srv, q, u) {
       await db2.stop();
       fs.rmSync(dir, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 });
     }
+
+    /* ---------- 4. audit7 H4-30：$type 区分 int / long / double ---------- */
+    {
+      const srv = createMongoServer({ port: 0, noAuth: true, dataDir: ':memory:' });
+      await insert(srv, [{
+        _id: 1, it: 5, flt: 1.5, big: { $numberLong: '9007199254740993' },
+      }]);
+      const typeMatch = async (field, ty) => (await find(srv, { [field]: { $type: ty } })).length;
+      ok('$type:int 匹配 int32 字段', await typeMatch('it', 'int') === 1);
+      ok('$type:int 不匹配 double 字段', await typeMatch('flt', 'int') === 0);
+      ok('$type:double 匹配 double 字段', await typeMatch('flt', 'double') === 1);
+      ok('$type:double 不匹配 int32 字段', await typeMatch('it', 'double') === 0);
+      ok('$type:long 匹配 Int64 标记字段', await typeMatch('big', 'long') === 1);
+      ok('$type:long 不匹配 int32 字段', await typeMatch('it', 'long') === 0);
+      ok('$type:number 泛化匹配 int', await typeMatch('it', 'number') === 1);
+      ok('$type:number 泛化匹配 double', await typeMatch('flt', 'number') === 1);
+      ok('$type:number 泛化匹配 long', await typeMatch('big', 'number') === 1);
+      await new Promise((r) => srv.close(r));
+    }
+
+    /* ---------- 5. audit7 H4-31：$currentDate 落 BSON Date ---------- */
+    {
+      const srv = createMongoServer({ port: 0, noAuth: true, dataDir: ':memory:' });
+      await insert(srv, [{ _id: 1 }]);
+      await srv._dispatch('update', { update: 'c', $db: 'test', updates: [
+        { q: { _id: 1 }, u: { $currentDate: { ts: true } } },
+      ]});
+      const doc = (await find(srv, { _id: 1 }))[0];
+      ok('$currentDate 写入回读为 Date 实例', isDate(doc.ts), doc.ts);
+      await new Promise((r) => srv.close(r));
+    }
+
+    /* ---------- 6. audit7 H4-32：findAndModify 删除命中时 updatedExisting=true ---------- */
+    {
+      const srv = createMongoServer({ port: 0, noAuth: true, dataDir: ':memory:' });
+      await srv._dispatch('insert', { insert: 'fam', $db: 'test', documents: [{ _id: 1, rm: true }] });
+      const fam = await srv._dispatch('findAndModify', {
+        findAndModify: 'fam', $db: 'test', query: { _id: 1 }, remove: true,
+      });
+      ok('删除命中时 lastErrorObject.n=1', fam.lastErrorObject && fam.lastErrorObject.n === 1, fam.lastErrorObject);
+      ok('删除命中时 updatedExisting=true', fam.lastErrorObject && fam.lastErrorObject.updatedExisting === true, fam.lastErrorObject);
+      await new Promise((r) => srv.close(r));
+    }
+
+    /* ---------- 7. audit7 H4-33：cloneDoc 保留 RegExp（顶层/嵌套/数组内） ---------- */
+    {
+      const srv = createMongoServer({ port: 0, noAuth: true, dataDir: ':memory:' });
+      await insert(srv, [{
+        _id: 1,
+        re: /^ab+c$/i,
+        nested: { re2: /x/g },
+        arr: [{ z: /q/m }],
+        keep: 'x',
+      }]);
+      await updateOne(srv, { _id: 1 }, { $set: { keep: 'y' } });
+      const doc = (await find(srv))[0];
+      ok('$set 后顶层 RegExp 保持类型', doc.re instanceof RegExp, doc.re);
+      ok('$set 后顶层 RegExp 模式与 flags 保持', doc.re instanceof RegExp && doc.re.source === '^ab+c$' && doc.re.flags === 'i', doc.re);
+      ok('$set 后嵌套 RegExp 保持', doc.nested.re2 instanceof RegExp && doc.nested.re2.source === 'x' && doc.nested.re2.flags === 'g', doc.nested);
+      ok('$set 后数组内 RegExp 保持', doc.arr[0].z instanceof RegExp && doc.arr[0].z.source === 'q' && doc.arr[0].z.flags === 'm', doc.arr);
+      await new Promise((r) => srv.close(r));
+    }
   } catch (e) {
     fail++;
     console.log('[FAIL] unexpected exception:', e && e.stack || e);
