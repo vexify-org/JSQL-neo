@@ -11,10 +11,16 @@
  */
 const path = require('path');
 const net = require('net');
+const fs = require('fs');
+const os = require('os');
 const assert = require('assert');
+const { spawnSync } = require('child_process');
 const ROOT = path.join(__dirname, '..');
 const { createRedisServer } = require(path.join(ROOT, 'lib', 'redis_server.js'));
 const { createMongoServer, bsonDocument, bsonReadDocument } = require(path.join(ROOT, 'lib', 'mongo_server.js'));
+const { Database } = require(path.join(ROOT, 'index.js'));
+const { ModuleManager } = require(path.join(ROOT, 'lib', 'mod.js'));
+const { createMultiServer } = require(path.join(ROOT, 'lib', 'multiserver.js'));
 
 let passed = 0, failed = 0;
 async function t(name, fn) {
@@ -216,6 +222,112 @@ function mongoCall(srv, doc) {
       assert.ok(dup.writeErrors && dup.writeErrors.length === 1, JSON.stringify(dup));
       assert.strictEqual(dup.writeErrors[0].code, 11000);
     } finally { srv.close(); }
+  });
+
+  // ================= audit7 H6-47 restore/import 幽灵列过滤 =================
+  await t('audit7 H6-47 restore/import 丢弃 schema 外幽灵字段', async () => {
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'h6-47-'));
+    const db = new Database(':memory:');
+    await db.createTable('g', { a: { type: 'integer' } });
+    await db.insert('g', [{ a: 1 }]);
+    const p = path.join(dir, 'g.json');
+    fs.writeFileSync(p, JSON.stringify({ g: [{ a: 2, ghost: 'z' }] }));
+    db.restore(p);
+    assert.deepStrictEqual(await db.find('g', {}), [{ a: 2 }]);
+    db.import({ g: [{ a: 3, ghost: 'y' }] });
+    assert.deepStrictEqual(await db.find('g', {}), [{ a: 3 }]);
+    await db.close();
+  });
+
+  // ================= audit7 H6-49 restore 推断 schema =================
+  await t('audit7 H6-49 全 NULL 列保留；混合类型按兼容类型放宽', async () => {
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'h6-49-'));
+    const b1 = path.join(dir, 'b1.json');
+    fs.writeFileSync(b1, JSON.stringify({ t: [{ id: 1, note: null, ratio: 1.5 }, { id: 2, note: null, ratio: 2.5 }] }));
+    const d1 = new Database(':memory:');
+    d1.restore(b1);
+    const s1 = await d1.getTableSchema('t');
+    assert.ok(s1.note, '全 NULL 列 note 不得从重建 schema 中消失');
+    assert.strictEqual(s1.note.type, 'string');
+
+    const b2 = path.join(dir, 'b2.json');
+    fs.writeFileSync(b2, JSON.stringify({ t: [{ v: 42 }, { v: 'text' }] }));
+    const d2 = new Database(':memory:');
+    d2.restore(b2);
+    const s2 = await d2.getTableSchema('t');
+    assert.strictEqual(s2.v.type, 'string', '整数+字符串混合应放宽为 string，不得定型 integer');
+    await d1.close();
+    await d2.close();
+  });
+
+  // ================= audit7 H6-48 CLI import --overwrite/--strict =================
+  await t('audit7 H6-48 CLI import 暴露 --overwrite：重复导入默认报错、--overwrite 替换', async () => {
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'h6-48-'));
+    const file = path.join(dir, 'good.json');
+    fs.writeFileSync(file, JSON.stringify({
+      people: { schema: { id: { type: 'integer' }, name: { type: 'string' } }, rows: [{ id: 1, name: 'Alice' }] }
+    }));
+    const env = Object.assign({}, process.env, { JSQL_NO_STAR_NAG: '1' });
+    const baseArgs = [path.join(ROOT, 'bin', 'jsql'), 'import', file];
+    const r1 = spawnSync(process.execPath, baseArgs, { encoding: 'utf8', env, cwd: dir, timeout: 30000 });
+    assert.strictEqual(r1.status, 0, r1.stderr || r1.stdout);
+    const r2 = spawnSync(process.execPath, baseArgs, { encoding: 'utf8', env, cwd: dir, timeout: 30000 });
+    assert.notStrictEqual(r2.status, 0, '不带 --overwrite 重复导入应报 Table already exists');
+    assert.match(r2.stderr + r2.stdout, /already exists/);
+    const r3 = spawnSync(process.execPath, [...baseArgs, '--overwrite'], { encoding: 'utf8', env, cwd: dir, timeout: 30000 });
+    assert.strictEqual(r3.status, 0, r3.stderr || r3.stdout);
+  });
+
+  // ================= audit7 H7-55 mod disable/remove 运行态卸载 =================
+  await t('audit7 H7-55 mod disable/remove 卸载运行中引擎的插件与钩子', async () => {
+    const tmpDir = path.join(__dirname, '.tmp-pr13');
+    fs.mkdirSync(tmpDir, { recursive: true });
+    try {
+      const modFile = path.join(tmpDir, 'hookmod.js');
+      fs.writeFileSync(modFile, "module.exports = { name: 'hookmod', hooks: { beforeInsert() {} } };\n");
+      const cfg = path.join(tmpDir, 'config.json');
+      try { fs.unlinkSync(cfg); } catch (e) {}
+
+      const mgr = new ModuleManager(cfg);
+      mgr.add(modFile);
+      mgr.enable('hookmod');
+      const db = new Database(':memory:');
+      mgr.applyTo(db);
+      assert.deepStrictEqual(db._plugins.map(p => p.name), ['hookmod']);
+      assert.strictEqual((db._hooks.beforeInsert || []).length, 1);
+
+      mgr.disable('hookmod');
+      assert.deepStrictEqual(db._plugins.map(p => p.name), []);
+      assert.strictEqual((db._hooks.beforeInsert || []).length, 0);
+
+      // remove() 路径：重新加载配置后应用到第二个引擎，移除时同步卸载
+      const mgr2 = new ModuleManager(cfg);
+      mgr2.enable('hookmod');
+      const db2 = new Database(':memory:');
+      mgr2.applyTo(db2);
+      assert.strictEqual(db2._plugins.length, 1);
+      mgr2.remove('hookmod');
+      assert.deepStrictEqual(db2._plugins.map(p => p.name), []);
+      await db.close();
+      await db2.close();
+    } finally {
+      fs.rmSync(tmpDir, { recursive: true, force: true });
+    }
+  });
+
+  // ================= audit7 H7-57 getEngine 库名校验 =================
+  await t('audit7 H7-57 :memory: getEngine 拒绝非法库名，注册表只保留规范名称', async () => {
+    const srv = createMultiServer({ port: 0, host: '127.0.0.1', dataDir: ':memory:', noAuth: true });
+    await new Promise(r => srv.listen(r));
+    try {
+      for (const bad of ['../evil', 'a/b', '..', ' Bad Name ']) {
+        await assert.rejects(() => srv.mongo._getEngine(bad), /Invalid database name/);
+      }
+      await srv.mongo._getEngine('good_db');
+      assert.deepStrictEqual([...srv._engines.keys()], ['good_db']);
+    } finally {
+      srv.close();
+    }
   });
 
   console.log(`\n${passed} passed, ${failed} failed`);

@@ -256,6 +256,7 @@ const cli = (yaggs || require('./yaggs-fallback').buildYaggsFallback(_pkg))({
     sub.option('db', { type: 'string', description: 'Database file path (default ./db.json)' });
     sub.option('table', { type: 'string', description: 'Target table for CSV import' });
     sub.option('strict', { type: 'boolean', description: 'Abort on first import error' });
+    sub.option('overwrite', { type: 'boolean', description: 'Replace existing tables instead of failing with Table already exists' });
     sub.option('json', { type: 'boolean', description: 'Output metadata as JSON' });
   }, async (argv) => {
     const file = argv._[0];
@@ -274,12 +275,20 @@ const cli = (yaggs || require('./yaggs-fallback').buildYaggsFallback(_pkg))({
         // ({__jsql_bigint__:"..."}) 不会还原，>2^53 整数列导入会抛 1292。
         // 直接传文本，让 importFromJSON 走 bigintJson.parse（含 BOM 剥离与 reviver）。
         const data = fs.readFileSync(file, 'utf8');
-        result = await migrate.importFromJSON(db, data);
+        result = await migrate.importFromJSON(db, data, {
+          overwrite: !!argv.overwrite,
+          strict: !!argv.strict
+        });
       } else if (ext === '.csv') {
         if (!argv.table) throw new Error('CSV import requires --table <name>');
         const schemaFile = file.replace(/\.csv$/i, '.schema.json');
         const schema = fs.existsSync(schemaFile) ? JSON.parse(fs.readFileSync(schemaFile, 'utf8')) : null;
-        result = await migrate.importFromCSV(db, argv.table, fs.readFileSync(file, 'utf8'), { schema });
+        result = await migrate.importFromCSV(db, argv.table, fs.readFileSync(file, 'utf8'), {
+          schema,
+          overwrite: !!argv.overwrite,
+          strictRows: !!argv.strict,
+          strictColumns: !!argv.strict
+        });
       } else {
         throw new Error('Unsupported file type: ' + ext);
       }
