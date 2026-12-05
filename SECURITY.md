@@ -2,13 +2,14 @@
 
 ## Supported versions
 
-| Version | Supported |
-| ------- | --------- |
-| 6.7.x   | Yes       |
-| < 6.7   | No        |
+| Version   | Supported |
+| --------- | --------- |
+| 6.10.x    | Yes       |
+| < 6.10.x  | No        |
 
-Only the latest 6.7.x release receives security fixes. Please upgrade before
-reporting an issue that may already be fixed.
+Only the latest 6.10.x release receives security fixes. Everything below 6.10.0
+— including 6.9.x and 5.x — is unsupported; please upgrade before reporting an
+issue that may already be fixed.
 
 ## Reporting a vulnerability
 
