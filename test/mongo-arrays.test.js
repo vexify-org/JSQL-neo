@@ -228,6 +228,59 @@ const ids = (batch) => batch.map((d) => d._id).sort((a, b) => a - b);
       const reempty = await find(srv, {});
       ok('dropDatabase 后集合为空', reempty.length === 0, reempty);
     }
+
+    /* ---------- audit7 H4-25/26/27/28/29 MongoDB 兼容层回归 ---------- */
+    {
+      // H4-25：listCollections 必须列出内存/hybrid 引擎下已登记的集合
+      const srv25 = createMongoServer({ port: 0, noAuth: true, dataDir: ':memory:' });
+      await srv25._dispatch('insert', { insert: 'lc', $db: 'test', documents: [{ _id: 1, tags: ['a', 'b'] }] });
+      const lc = await srv25._dispatch('listCollections', { listCollections: 1, $db: 'test' });
+      ok('H4-25 listCollections 列出已存在集合', lc.cursor.firstBatch.some((x) => x.name === 'lc'), lc.cursor.firstBatch);
+      await new Promise((r) => srv25.close(r));
+
+      // H4-26：distinct 对数组字段逐个取出元素再去重，不能把整个数组当单个值
+      const srv26 = createMongoServer({ port: 0, noAuth: true, dataDir: ':memory:' });
+      await srv26._dispatch('insert', { insert: 'c', $db: 'test', documents: [
+        { _id: 1, tags: ['a', 'b', 'a'] }, { _id: 2, tags: ['b', 'c'] },
+      ]});
+      const d = await srv26._dispatch('distinct', { distinct: 'c', $db: 'test', key: 'tags' });
+      ok('H4-26 distinct 解开数组元素去重', JSON.stringify([...d.values].sort()) === JSON.stringify(['a', 'b', 'c']), d.values);
+      await new Promise((r) => srv26.close(r));
+
+      // H4-27：点号路径进入对象数组逐元素匹配；普通嵌套对象路径不受影响
+      const srv27 = createMongoServer({ port: 0, noAuth: true, dataDir: ':memory:' });
+      await srv27._dispatch('insert', { insert: 'q', $db: 'test', documents: [
+        { _id: 1, arr: [{ v: 1 }, { v: 2 }], nested: { x: 5 } },
+      ]});
+      const byArr = await srv27._dispatch('find', { find: 'q', $db: 'test', filter: { 'arr.v': 1 } });
+      const byNested = await srv27._dispatch('find', { find: 'q', $db: 'test', filter: { 'nested.x': 5 } });
+      ok('H4-27 {arr.v:1} 命中对象数组元素', JSON.stringify(byArr.cursor.firstBatch.map((r) => r._id)) === '[1]', byArr.cursor.firstBatch);
+      ok('H4-27 {nested.x:5} 普通嵌套路径仍命中', JSON.stringify(byNested.cursor.firstBatch.map((r) => r._id)) === '[1]', byNested.cursor.firstBatch);
+      await new Promise((r) => srv27.close(r));
+
+      // H4-28：$sum:<常量> 按篇累加常量，不再退化为文档计数
+      const srv28 = createMongoServer({ port: 0, noAuth: true, dataDir: ':memory:' });
+      await srv28._dispatch('insert', { insert: 'g', $db: 'test', documents: [
+        { _id: 1, v: 10 }, { _id: 2, v: 20 }, { _id: 3, v: 30 },
+      ]});
+      const grp = await srv28._dispatch('aggregate', { aggregate: 'g', $db: 'test',
+        pipeline: [{ $group: { _id: null, n: { $sum: 2 } } }] });
+      ok('H4-28 $sum:2 逐篇累加（3 篇 × 2 = 6）', JSON.stringify(grp.cursor.firstBatch) === JSON.stringify([{ _id: null, n: 6 }]), grp.cursor.firstBatch);
+      await new Promise((r) => srv28.close(r));
+
+      // H4-29：$[] 全位置操作符更新数组内每个元素的字段
+      const srv29 = createMongoServer({ port: 0, noAuth: true, dataDir: ':memory:' });
+      await srv29._dispatch('insert', { insert: 'p', $db: 'test', documents: [
+        { _id: 1, arr: [{ v: 1 }, { v: 2 }] },
+      ]});
+      const upd = await srv29._dispatch('update', { update: 'p', $db: 'test', updates: [
+        { q: { _id: 1 }, u: { $set: { 'arr.$[].v': 9 } } },
+      ]});
+      const after = (await srv29._dispatch('find', { find: 'p', $db: 'test', filter: { _id: 1 } })).cursor.firstBatch[0];
+      ok('H4-29 $[] 全位置更新 n=1、nModified=1', upd.n === 1 && upd.nModified === 1, upd);
+      ok('H4-29 $[] 数组元素全部被改写', JSON.stringify(after.arr) === JSON.stringify([{ v: 9 }, { v: 9 }]), after.arr);
+      await new Promise((r) => srv29.close(r));
+    }
   } catch (e) {
     fail++;
     console.log('[FAIL] unexpected exception:', e && e.stack || e);
