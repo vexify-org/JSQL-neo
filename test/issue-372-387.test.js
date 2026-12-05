@@ -27,6 +27,9 @@ function pgMsg(type, payload) {
   head.writeInt32BE(4 + payload.length, 1);
   return Buffer.concat([head, payload]);
 }
+const pgCstr = (s) => Buffer.from(s + '\0', 'utf8');
+const pgI16 = (v) => { const b = Buffer.alloc(2); b.writeInt16BE(v, 0); return b; };
+const pgI32 = (v) => { const b = Buffer.alloc(4); b.writeInt32BE(v, 0); return b; };
 function pgReader(sock) {
   let buf = Buffer.alloc(0); const waiters = [];
   sock.on('data', (c) => { buf = Buffer.concat([buf, c]); pump(); });
@@ -175,6 +178,100 @@ async function mysqlStatusAfter(server, sql, engine) {
     cache.set('gone', 'revived');
     await new Promise((r) => setTimeout(r, 300));
     assert.strictEqual(cache.get('gone'), 'revived', 'SET 不得继承旧 TTL');
+  });
+
+  // audit7 H3-21：命名 prepared statement / portal 未 Close 即重定义应报错，不得静默覆盖
+  await t('audit7 H3-21 命名 statement/portal 未 Close 重定义报错', async () => {
+    const srv = createPgServer({ port: 0, host: '127.0.0.1', dataDir: ':memory:', noAuth: true });
+    await new Promise((r) => srv.listen(r));
+    const c = await pgConnect(srv.address.port);
+    const sync = async () => { c.sock.write(pgMsg(0x53, Buffer.alloc(0))); await pgDrain(c.rd); };
+
+    c.sock.write(pgMsg(0x50, Buffer.concat([pgCstr('s1'), pgCstr('SELECT 1'), pgI16(0)])));
+    await pgDrain(c.rd); await sync();
+    // 同名 statement 未 Close 再 Parse → ErrorResponse
+    c.sock.write(pgMsg(0x50, Buffer.concat([pgCstr('s1'), pgCstr('SELECT 2'), pgI16(0)])));
+    let frames = await pgDrain(c.rd);
+    let err = frames.find((f) => f.type === 0x45);
+    assert.ok(err, '同名 prepared statement 重定义应回 ErrorResponse');
+    assert.strictEqual(pgErrorFields(err).M, 'prepared statement "s1" already exists');
+    await sync();
+
+    c.sock.write(pgMsg(0x42, Buffer.concat([pgCstr('p1'), pgCstr('s1'), pgI16(0), pgI16(0)])));
+    await pgDrain(c.rd); await sync();
+    // 同名 portal 未 Close 再 Bind → ErrorResponse
+    c.sock.write(pgMsg(0x42, Buffer.concat([pgCstr('p1'), pgCstr('s1'), pgI16(0), pgI16(0)])));
+    frames = await pgDrain(c.rd);
+    err = frames.find((f) => f.type === 0x45);
+    assert.ok(err, '同名 portal 重定义应回 ErrorResponse');
+    assert.strictEqual(pgErrorFields(err).M, 'portal "p1" already exists');
+    await sync();
+
+    // Close 之后可同名重新 Bind
+    c.sock.write(pgMsg(0x43, Buffer.concat([Buffer.from([0x50]), pgCstr('p1')])));
+    await pgDrain(c.rd);
+    c.sock.write(pgMsg(0x42, Buffer.concat([pgCstr('p1'), pgCstr('s1'), pgI16(0), pgI16(0)])));
+    frames = await pgDrain(c.rd);
+    assert.ok(frames.some((f) => f.type === 0x32), 'Close 后应可重新 Bind');
+    c.sock.destroy();
+    await new Promise((r) => srv.close(r));
+  });
+
+  // audit7 H3-22：事务外 COMMIT 报 25P01；ROLLBACK 无事务为空操作（不报错）
+  await t('audit7 H3-22 事务外 COMMIT 报 25P01，ROLLBACK 为空操作', async () => {
+    const srv = createPgServer({ port: 0, host: '127.0.0.1', dataDir: ':memory:', noAuth: true });
+    await new Promise((r) => srv.listen(r));
+    const c = await pgConnect(srv.address.port);
+
+    c.sock.write(pgMsg(0x51, pgCstr('COMMIT')));
+    let frames = await pgDrain(c.rd);
+    let err = frames.find((f) => f.type === 0x45);
+    assert.ok(err, '事务外 COMMIT 应回 ErrorResponse');
+    assert.strictEqual(pgErrorFields(err).C, '25P01');
+
+    c.sock.write(pgMsg(0x51, pgCstr('ROLLBACK')));
+    frames = await pgDrain(c.rd);
+    assert.ok(!frames.find((f) => f.type === 0x45), '事务外 ROLLBACK 不应报错');
+    assert.ok(frames.some((f) => f.type === 0x43), 'ROLLBACK 应回 CommandComplete');
+    c.sock.destroy();
+    await new Promise((r) => srv.close(r));
+  });
+
+  // audit7 H3-23：Bind 参数长度越界（帧完整性错误）回 08P01 protocol_violation
+  await t('audit7 H3-23 Bind 参数长度越界回 08P01', async () => {
+    const srv = createPgServer({ port: 0, host: '127.0.0.1', dataDir: ':memory:', noAuth: true });
+    await new Promise((r) => srv.listen(r));
+    const c = await pgConnect(srv.address.port);
+
+    c.sock.write(pgMsg(0x50, Buffer.concat([pgCstr('s2'), pgCstr('SELECT 1'), pgI16(0)])));
+    await pgDrain(c.rd);
+    c.sock.write(pgMsg(0x53, Buffer.alloc(0))); await pgDrain(c.rd);
+
+    // nValues=1，声明 vlen=50，载荷仅 2 字节 → 帧完整性越界
+    const bad = Buffer.concat([pgCstr('p1'), pgCstr('s2'), pgI16(0), pgI16(1), pgI32(50), Buffer.from('ab')]);
+    c.sock.write(pgMsg(0x42, bad));
+    const frames = await pgDrain(c.rd);
+    const err = frames.find((f) => f.type === 0x45);
+    assert.ok(err, '越界参数长度应回 ErrorResponse');
+    assert.strictEqual(pgErrorFields(err).C, '08P01');
+    c.sock.write(pgMsg(0x53, Buffer.alloc(0))); await pgDrain(c.rd);
+    c.sock.destroy();
+    await new Promise((r) => srv.close(r));
+  });
+
+  // audit7 H3-24：Describe kind 非法时必须回 ErrorResponse，不得静默吞掉致客户端挂起
+  await t('audit7 H3-24 Describe 非法 kind 回 ErrorResponse', async () => {
+    const srv = createPgServer({ port: 0, host: '127.0.0.1', dataDir: ':memory:', noAuth: true });
+    await new Promise((r) => srv.listen(r));
+    const c = await pgConnect(srv.address.port);
+
+    c.sock.write(pgMsg(0x44, Buffer.concat([Buffer.from([0x78]), pgCstr('x')]))); // kind 非 S/P
+    c.sock.write(pgMsg(0x53, Buffer.alloc(0)));
+    const frames = await pgDrain(c.rd);
+    assert.ok(frames.some((f) => f.type === 0x45), '非法 Describe kind 应回 ErrorResponse');
+    assert.ok(frames.some((f) => f.type === 0x5a), 'Sync 后应回 ReadyForQuery');
+    c.sock.destroy();
+    await new Promise((r) => srv.close(r));
   });
 
   console.log(`\n${passed} passed, ${failed} failed`);
