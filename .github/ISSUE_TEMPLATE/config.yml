@@ -1,0 +1,11 @@
+blank_issues_enabled: true
+contact_links:
+  - name: Documentation
+    url: https://github.com/vexify-org/JSQL-neo/blob/main/doc/index.md
+    about: Installation, API, SQL, CLI and all four wire protocols.
+  - name: Security vulnerability
+    url: https://github.com/vexify-org/JSQL-neo/security/advisories/new
+    about: Please report vulnerabilities privately, not as public issues.
+  - name: Support policy
+    url: https://github.com/vexify-org/JSQL-neo/blob/main/SUPPORT.md
+    about: Where to ask for help and which versions are supported.

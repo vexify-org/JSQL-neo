@@ -346,4 +346,7 @@ Apache-2.0 License — contributions welcome!
 - **Plugin list:** [PLUGINS.md](PLUGINS.md)
 - **Dev container:** [jsql-neo/devbox](https://github.com/jsql-neo/devbox) — reproducible dev environment (Docker/devcontainer)
 - **Code of Conduct:** [CODE_OF_CONDUCT.md](CODE_OF_CONDUCT.md)
+- **Support:** [SUPPORT.md](SUPPORT.md) — where to ask, supported versions
+- **Governance:** [GOVERNANCE.md](GOVERNANCE.md) — roles, decisions, releases
+- **Citation:** [CITATION.cff](CITATION.cff)
 - **Security:** [SECURITY.md](SECURITY.md) — please report vulnerabilities privately

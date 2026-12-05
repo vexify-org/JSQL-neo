@@ -1,0 +1,26 @@
+cff-version: 1.2.0
+message: "If you use JSQL-NEO in academic work, please cite it using this metadata."
+title: JSQL-NEO
+abstract: >-
+  JSQL-NEO is an embedded database written in Rust with a pure-JS fallback.
+  A single engine is exposed as a native N-API module, a WebAssembly module,
+  and a JavaScript implementation, and can serve MySQL, PostgreSQL, MongoDB
+  and Redis wire protocols on one port.
+authors:
+  - name: "vexify-org contributors"
+    website: "https://github.com/vexify-org/JSQL-neo"
+type: software
+license: Apache-2.0
+version: 6.10.3
+date-released: "2026-12-03"
+repository-code: "https://github.com/vexify-org/JSQL-neo"
+url: "https://github.com/vexify-org/JSQL-neo"
+keywords:
+  - embedded database
+  - sql
+  - wasm
+  - mysql
+  - postgresql
+  - mongodb
+  - redis
+  - rust

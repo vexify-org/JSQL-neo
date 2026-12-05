@@ -85,19 +85,5 @@ jobs:
         # 6.6.3/6.6.4 都发生过）。纯本地静态检查，不联网。
         run: npm run check:release
 
-      - name: 检查该版本是否已发布
-        id: exists
-        shell: bash
-        run: |
-          set -euo pipefail
-          V="$(node -p "require('./package.json').version")"
-          if npm view "jsql-neo@$V" version >/dev/null 2>&1; then
-            echo "skip=true" >> "$GITHUB_OUTPUT"
-            echo "::notice::jsql-neo@$V 已存在于 npm，跳过重复发布"
-          else
-            echo "skip=false" >> "$GITHUB_OUTPUT"
-          fi
-
       - name: 发布到 npm
-        if: ${{ steps.exists.outputs.skip != 'true' }}
         run: npm publish --provenance --access public --tag ${{ steps.dist.outputs.tag }}

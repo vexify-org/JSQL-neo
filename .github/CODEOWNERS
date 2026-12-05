@@ -1,0 +1,23 @@
+# Default owners for everything in the repository.
+*       @vexify-root
+
+# Rust engine and N-API / WASM bindings.
+/nativesrc/              @vexify-root @vexify-coder
+
+# Vendored XQL query layer.
+/lib/xql/                @vexify-root
+
+# Wire-protocol servers and compatibility layers.
+/lib/mysql_server.js     @vexify-root @vexify-coder
+/lib/pg_server.js        @vexify-root @vexify-coder
+/lib/mongo_server.js     @vexify-root @vexify-coder
+/lib/redis_server.js     @vexify-root @vexify-coder
+/lib/multiserver.js      @vexify-root @vexify-coder
+
+# CI, release automation, repository templates.
+/.github/                @vexify-root @vexify-build
+/scripts/                @vexify-root @vexify-build
+
+# Documentation.
+/doc/                    @vexify-root
+/README.md               @vexify-root

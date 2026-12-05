@@ -1,0 +1,101 @@
+name: Bug report
+description: Report a reproducible defect in JSQL-NEO
+title: "[bug] "
+labels: ["bug"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Thanks for taking the time to report a bug. Please search existing issues first —
+        duplicates are closed. For security vulnerabilities, do **not** open an issue;
+        see [SECURITY.md](https://github.com/vexify-org/JSQL-neo/blob/main/SECURITY.md).
+
+  - type: input
+    id: version
+    attributes:
+      label: JSQL-NEO version
+      description: Output of `npm ls jsql-neo` or the version in `package.json`.
+      placeholder: "6.10.3"
+    validations:
+      required: true
+
+  - type: dropdown
+    id: engine
+    attributes:
+      label: Which entry point / engine?
+      options:
+        - Database (pure JS)
+        - NativeJSQL (Rust N-API)
+        - JSQL (WASM)
+        - jsql serve (multi-protocol server)
+        - CLI / TUI / Web UI
+        - Plugins
+        - Not sure
+    validations:
+      required: true
+
+  - type: dropdown
+    id: protocol
+    attributes:
+      label: Protocol involved (if any)
+      multiple: true
+      options:
+        - Not applicable
+        - MySQL
+        - PostgreSQL
+        - MongoDB
+        - Redis
+        - HTTP / REST
+        - Multi-protocol gateway
+
+  - type: input
+    id: platform
+    attributes:
+      label: OS / runtime
+      description: OS, architecture, Node version.
+      placeholder: "Ubuntu 24.04 x64, Node 22.11"
+    validations:
+      required: true
+
+  - type: textarea
+    id: actual
+    attributes:
+      label: What happened?
+      description: Include the exact error message or wrong output.
+    validations:
+      required: true
+
+  - type: textarea
+    id: expected
+    attributes:
+      label: What did you expect?
+    validations:
+      required: true
+
+  - type: textarea
+    id: repro
+    attributes:
+      label: Minimal reproduction
+      description: A small script or sequence of commands. Issues without a reproduction take much longer to fix.
+      render: javascript
+    validations:
+      required: true
+
+  - type: textarea
+    id: logs
+    attributes:
+      label: Logs / stack trace
+      render: shell
+      description: Redact credentials, tokens and personal data.
+
+  - type: checkboxes
+    id: checks
+    attributes:
+      label: Checklist
+      options:
+        - label: I searched existing issues and this is not a duplicate.
+          required: true
+        - label: I am on the latest release (or can reproduce on `main`).
+          required: true
+        - label: I removed secrets and personal data from logs and code samples.
+          required: true
