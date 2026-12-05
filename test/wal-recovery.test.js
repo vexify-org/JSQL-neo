@@ -186,6 +186,137 @@ const SCHEMA = { id: { type: 'integer', primaryKey: true }, v: { type: 'string' 
         cleanup(dir, [db, db2]);
     }
 
+    console.log('--- 9. audit7 H1-1: 未提交事务的 DDL 帧不参与崩溃回放 ---');
+    {
+        const { dir, file } = tmpFile('h1-ddl');
+        const db = new Database(file, { wal: true, autoSave: false, fileLock: false });
+        await db.createTable('a', SCHEMA);
+        await db.insert('a', { id: 1, v: 'keep' });
+        await db.beginTx();
+        await db.createTable('ghost', SCHEMA);
+        await db.insert('ghost', { id: 9, v: 'x' });
+        // 不 commit / 不 rollback / 不 close，直接重开模拟 kill -9
+        const db2 = new Database(file, { wal: true, fileLock: false });
+        ok('未提交事务建的表不复活', !db2.hasTable('ghost'), db2.getTables());
+        ok('已提交表数据完整', (await db2.find('a', {})).length === 1);
+        cleanup(dir, [db, db2]);
+    }
+    {
+        const { dir, file } = tmpFile('h1-drop');
+        const db = new Database(file, { wal: true, autoSave: false, fileLock: false });
+        await db.createTable('a', SCHEMA);
+        await db.insert('a', { id: 1, v: 'keep' });
+        await db.beginTx();
+        await db.dropTable('a');
+        const db2 = new Database(file, { wal: true, fileLock: false });
+        ok('未提交事务的 dropTable 不生效', db2.hasTable('a'), db2.getTables());
+        ok('被回滚删除的表数据完整', (await db2.find('a', {})).length === 1);
+        cleanup(dir, [db, db2]);
+    }
+
+    console.log('--- 10. audit7 H1-2: 目录懒加载模式下已提交的 dropTable/renameTable 回放生效 ---');
+    {
+        const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'jsql-wal-h1drop-'));
+        const seed = new Database(dir, { mode: 'hybrid', wal: true, fileLock: false });
+        await seed.createTable('a', SCHEMA);
+        await seed.insert('a', { id: 1, v: 'keep' });
+        await seed.close();
+        fs.writeFileSync(dir + '.wal', JSON.stringify({ op: 'dropTable', table: 'a' }) + '\n');
+        const db = new Database(dir, { mode: 'hybrid', wal: true, fileLock: false });
+        ok('懒加载表被已提交 dropTable 删掉', !db.hasTable('a'), db.getTables());
+        ok('meta 登记已清除', !db._meta.tables.a);
+        cleanup(dir, [db]);
+    }
+    {
+        const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'jsql-wal-h1ren-'));
+        const seed = new Database(dir, { mode: 'hybrid', wal: true, fileLock: false });
+        await seed.createTable('a', SCHEMA);
+        await seed.insert('a', { id: 1, v: 'keep' });
+        await seed.close();
+        fs.writeFileSync(dir + '.wal', JSON.stringify({ op: 'renameTable', from: 'a', to: 'b' }) + '\n');
+        const db = new Database(dir, { mode: 'hybrid', wal: true, fileLock: false });
+        ok('懒加载表被已提交 renameTable 改名', !db.hasTable('a') && db.hasTable('b'), db.getTables());
+        const rows = await db.find('b', {});
+        ok('改名后行数据仍在', rows.length === 1 && rows[0].v === 'keep', rows);
+        cleanup(dir, [db]);
+    }
+
+    console.log('--- 11. audit7 H1-3: renameTable 回放同步落地，新表名后续行不丢失、无旧表幽灵 ---');
+    {
+        const { dir, file } = tmpFile('h1-renrace');
+        const db = new Database(file, { wal: true, autoSave: false, fileLock: false });
+        await db.createTable('old', SCHEMA);
+        await db.insert('old', { id: 1, v: 'a' });
+        await db.close();
+        const ops = [
+            { op: 'createTable', table: 'old', schema: SCHEMA },
+            { op: 'upsertRows', table: 'old', pk: 'id', rows: [{ id: 1, v: 'a' }] },
+            { op: 'renameTable', from: 'old', to: 'new' },
+            { op: 'upsertRows', table: 'new', pk: 'id', rows: [{ id: 2, v: 'b' }] },
+        ];
+        fs.writeFileSync(file + '.wal', ops.map(o => JSON.stringify(o)).join('\n') + '\n');
+        const db2 = new Database(file, { wal: true, fileLock: false });
+        const tables = db2.getTables();
+        ok('改名后不残留旧表幽灵', !tables.includes('old'), tables);
+        ok('新表存在', tables.includes('new'), tables);
+        const rows = await db2.find('new', {});
+        ok('新表包含改名前与改名后的两行',
+            rows.length === 2 && rows.find(r => r.id === 1)?.v === 'a' && rows.find(r => r.id === 2)?.v === 'b',
+            rows);
+        cleanup(dir, [db, db2]);
+    }
+
+    console.log('--- 12. audit7 H1-4: 复合主键 / 无单列主键表 UPDATE 回放按键去重，不产生重复行 ---');
+    {
+        const { dir, file } = tmpFile('h1-nopk');
+        const db = new Database(file, { wal: true, autoSave: false, fileLock: false });
+        await db.createTable('c', { a: { type: 'integer' }, b: { type: 'integer' }, v: { type: 'string' } });
+        await db.insert('c', { a: 1, b: 10, v: 'x' });
+        await db.update('c', { a: 1, b: 10 }, { v: 'y' });
+        const db2 = new Database(file, { wal: true, fileLock: false });
+        const rows = await db2.find('c', {});
+        ok('无主键表更新后回放无重复行', rows.length === 1 && rows[0].v === 'y', rows);
+        cleanup(dir, [db, db2]);
+    }
+    {
+        const { dir, file } = tmpFile('h1-cpk');
+        const db = new Database(file, { wal: true, autoSave: false, fileLock: false });
+        await db.createTable('c', {
+            a: { type: 'integer', primaryKey: true },
+            b: { type: 'integer', primaryKey: true },
+            v: { type: 'string' }
+        });
+        await db.insert('c', { a: 1, b: 10, v: 'x' });
+        await db.update('c', { a: 1, b: 10 }, { v: 'y' });
+        await db.insert('c', { a: 2, b: 20, v: 'z' });
+        const db2 = new Database(file, { wal: true, fileLock: false });
+        const rows = await db2.find('c', {});
+        ok('复合主键表更新后回放按元组去重',
+            rows.length === 2 && rows.find(r => r.a === 1 && r.b === 10)?.v === 'y',
+            rows);
+        cleanup(dir, [db, db2]);
+    }
+
+    console.log('--- 13. audit7 H1-5: ROLLBACK TO SAVEPOINT 撤销的新建表，提交后崩溃回放不复活 ---');
+    {
+        const { dir, file } = tmpFile('h1-sp');
+        const db = new Database(file, { wal: true, autoSave: false, fileLock: false });
+        await db.createTable('a', SCHEMA);
+        await db.insert('a', { id: 1, v: 'base' });
+        await db.beginTx();
+        db.savepoint('s1');
+        await db.createTable('ghost', SCHEMA);
+        await db.insert('ghost', { id: 9, v: 'g' });
+        db.rollbackTo('s1');
+        const compensated = db._walOps.some(o => o.op === 'dropTable' && o.table === 'ghost');
+        ok('保存点回滚为新建表补了 dropTable 补偿帧', compensated);
+        await db.commitTx();
+        const db2 = new Database(file, { wal: true, fileLock: false });
+        ok('提交后回放被撤销的表不复活', !db2.hasTable('ghost'), db2.getTables());
+        ok('保留表数据完整', (await db2.find('a', {})).length === 1);
+        cleanup(dir, [db, db2]);
+    }
+
     console.log(`\n${pass} passed, ${fail} failed`);
     process.exit(fail === 0 ? 0 : 1);
 })().catch(e => { console.error('FATAL', e); process.exit(1); });
