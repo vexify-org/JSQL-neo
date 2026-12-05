@@ -200,6 +200,21 @@ function colCharset(def) {
   return def.readUInt16LE(o);
 }
 
+// 列定义包完整解析：含 column length（4 字节）、type、flags、decimals 字节（audit7 H5-37）
+function parseColDefFull(def) {
+  let o = 0;
+  const le = () => { const f = def[o++]; if (f < 0xfb) return f; const n = def.readUInt16LE(o); o += 2; return n; };
+  const fields = [];
+  for (let i = 0; i < 6; i++) { const l = le(); fields.push(def.slice(o, o + l).toString('utf8')); o += l; }
+  o += 1;
+  const charset = def.readUInt16LE(o); o += 2;
+  const length = def.readUInt32LE(o); o += 4;
+  const type = def[o++];
+  const flags = def.readUInt16LE(o); o += 2;
+  const decimals = def[o++];
+  return { name: fields[4], charset, length, type, flags, decimals };
+}
+
 (async () => {
   // #369：COM_STMT_EXECUTE 必须按参数块 0x20 无符号标志解码，越界值不得变负
   await t('#369 预处理参数无符号标志（TINY/SHORT/LONG）按无符号解码', async () => {
@@ -295,6 +310,92 @@ function colCharset(def) {
     assert.strictEqual(pl.readUInt16LE(1), 1049, `errno 应为 1049，实际=${pl.readUInt16LE(1)}`);
     const msg = pl.slice(9).toString('utf8');
     assert.ok(/Unknown database 'ghost_db_xyz'/.test(msg), `错误消息应为 Unknown database，实际=${JSON.stringify(msg)}`);
+    c.sock.end();
+    await new Promise(r => srv.close(r));
+  });
+
+  // audit7 H5-34：COM_STMT_PREPARE 对语法非法的单条 SQL 必须回 ERR 1064，不注册空句柄
+  await t('audit7 H5-34 非法 SQL PREPARE 回 ERR 1064，不再生成空句柄', async () => {
+    const srv = await startServer();
+    const c = await rawConnect(srv.address.port);
+    c.sock.write(frame(Buffer.concat([Buffer.from([0x16]), Buffer.from('SELECT * FROM ')]), 0));
+    const p = await c.read();
+    const pl = p.payload;
+    assert.strictEqual(pl[0], 0xff, `应答必须是 ERR 包（0xff），实际 tag=0x${pl[0].toString(16)}（修复前为 Prepare-OK 0x00 空句柄）`);
+    assert.strictEqual(pl.readUInt16LE(1), 1064, `errno 应为 1064，实际=${pl.readUInt16LE(1)}`);
+    c.sock.end();
+    await new Promise(r => srv.close(r));
+  });
+
+  // audit7 H5-35：未选择默认库时 COM_FIELD_LIST 作用于共享默认引擎，不得回 1049 'null'
+  await t('audit7 H5-35 未选库 FIELD_LIST 列举默认引擎表字段', async () => {
+    const srv = await startServer();
+    const c = await rawConnect(srv.address.port);
+    await query(c.read, c.sock, 'CREATE TABLE fl(x INT)');
+    c.sock.write(frame(Buffer.concat([Buffer.from([0x04]), Buffer.from('fl')]), 0));
+    const packets = [];
+    let p = await c.read();
+    packets.push(p.payload);
+    while (p.payload[0] !== 0xfe && p.payload[0] !== 0xff) { p = await c.read(); packets.push(p.payload); }
+    const err = packets.find(pl => pl[0] === 0xff);
+    assert.ok(!err, `FIELD_LIST 不应报错: ${err && err.toString('hex')}`);
+    const colDef = packets.find(pl => pl[0] !== 0xfe);
+    assert.ok(colDef, '应回至少一个 ColumnDefinition 包');
+    assert.strictEqual(parseColDefFull(colDef).name, 'x', '字段名应为 x');
+    c.sock.end();
+    await new Promise(r => srv.close(r));
+  });
+
+  // audit7 H5-36：SELECT 引用不存在的列必须回 ERR 1054，不得回 NULL 类型列的空成功结果集
+  await t('audit7 H5-36 SELECT 引用不存在列回 ERR 1054', async () => {
+    const srv = await startServer();
+    const c = await rawConnect(srv.address.port);
+    await query(c.read, c.sock, 'CREATE TABLE t(a INT)');
+    const r = await query(c.read, c.sock, 'SELECT zzz FROM t');
+    const err = r.find(p => p.tag === 0xff);
+    assert.ok(err, '必须回 ERR 包（修复前为 NULL 类型列的空成功结果集）');
+    assert.strictEqual(err.raw.readUInt16LE(1), 1054, `errno 应为 1054，实际=${err.raw.readUInt16LE(1)}`);
+    assert.strictEqual(err.raw.slice(4, 9).toString('utf8'), '42S22', 'SQLSTATE 应为 42S22');
+    c.sock.end();
+    await new Promise(r => srv.close(r));
+  });
+
+  // audit7 H5-37：列定义通告声明长度与 DECIMAL 标度，不再恒写 1024 / 0
+  await t('audit7 H5-37 列定义通告声明长度与 DECIMAL 标度', async () => {
+    const srv = await startServer();
+    const c = await rawConnect(srv.address.port);
+    await query(c.read, c.sock, 'CREATE TABLE t2(d DECIMAL(10,2), v VARCHAR(10))');
+    const r = await query(c.read, c.sock, 'SELECT d, v FROM t2');
+    const defs = r.slice(1, 3).map(p => parseColDefFull(p.raw));
+    assert.strictEqual(defs[0].length, 10, `DECIMAL(10,2) length 应为 10，实际=${defs[0].length}`);
+    assert.strictEqual(defs[0].decimals, 2, `DECIMAL(10,2) decimals 应为 2，实际=${defs[0].decimals}`);
+    assert.strictEqual(defs[1].length, 10, `VARCHAR(10) length 应为 10，实际=${defs[1].length}`);
+    assert.strictEqual(defs[1].decimals, 0, `VARCHAR(10) decimals 应为 0，实际=${defs[1].decimals}`);
+    c.sock.end();
+    await new Promise(r => srv.close(r));
+  });
+
+  // audit7 H5-38：COM_INIT_DB / USE 不存在的库回 ERR 1049，不在 :memory: 模式静默建库
+  await t('audit7 H5-38 INIT_DB / USE 不存在的库回 ERR 1049', async () => {
+    const srv = await startServer();
+    const c = await rawConnect(srv.address.port);
+    // COM_INIT_DB(0x02)
+    c.sock.write(frame(Buffer.concat([Buffer.from([0x02]), Buffer.from('brand_new_db')]), 0));
+    const p1 = await c.read();
+    assert.strictEqual(p1.payload[0], 0xff, 'INIT_DB 不存在的库必须回 ERR（修复前为 OK 包并隐式建库）');
+    assert.strictEqual(p1.payload.readUInt16LE(1), 1049, `errno 应为 1049，实际=${p1.payload.readUInt16LE(1)}`);
+    // USE 语句
+    const r2 = await query(c.read, c.sock, 'USE ghost_db_qq');
+    const err2 = r2.find(p => p.tag === 0xff);
+    assert.ok(err2, 'USE 不存在的库必须回 ERR 1049');
+    assert.strictEqual(err2.raw.readUInt16LE(1), 1049, `errno 应为 1049，实际=${err2.raw.readUInt16LE(1)}`);
+    // 已存在的库仍可正常切换（防止过度收紧）
+    await query(c.read, c.sock, 'CREATE DATABASE mydb_pr6');
+    const r3 = await query(c.read, c.sock, 'USE mydb_pr6');
+    assert.ok(!r3.find(p => p.tag === 0xff), `已存在的库 USE 必须成功: ${r3.map(p => p.raw.toString('hex')).join(',')}`);
+    c.sock.write(frame(Buffer.concat([Buffer.from([0x02]), Buffer.from('mydb_pr6')]), 0));
+    const p4 = await c.read();
+    assert.strictEqual(p4.payload[0], 0x00, '已存在的库 INIT_DB 必须回 OK');
     c.sock.end();
     await new Promise(r => srv.close(r));
   });
