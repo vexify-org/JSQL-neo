@@ -61,7 +61,7 @@ jobs:
             musl: true
 
     steps:
-      - uses: actions/checkout@v5
+      - uses: actions/checkout@v7
         with:
           ref: ${{ inputs.source_ref || github.event.client_payload.source_ref || github.ref }}
 
@@ -134,7 +134,7 @@ jobs:
     if: ${{ startsWith(github.ref, 'refs/tags/') || inputs.tag != '' || github.event_name == 'repository_dispatch' }}
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v5
+      - uses: actions/checkout@v7
         with:
           ref: ${{ inputs.source_ref || github.event.client_payload.source_ref || github.ref }}
 
