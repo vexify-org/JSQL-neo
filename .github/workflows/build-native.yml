@@ -139,7 +139,7 @@ jobs:
           ref: ${{ inputs.source_ref || github.event.client_payload.source_ref || github.ref }}
 
       - name: Download all artifacts
-        uses: actions/download-artifact@v5
+        uses: actions/download-artifact@v8
         with:
           path: artifacts
           merge-multiple: true
