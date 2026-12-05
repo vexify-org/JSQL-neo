@@ -293,11 +293,11 @@ function mongoCall(srv, doc) {
       mgr.enable('hookmod');
       const db = new Database(':memory:');
       mgr.applyTo(db);
-      assert.deepStrictEqual(db._plugins.map(p => p.name), ['hookmod']);
+      assert.deepStrictEqual(db._plugins.map(p => p.name), ['logger', 'hookmod']); // 内置 logger 插件常驻
       assert.strictEqual((db._hooks.beforeInsert || []).length, 1);
 
       mgr.disable('hookmod');
-      assert.deepStrictEqual(db._plugins.map(p => p.name), []);
+      assert.deepStrictEqual(db._plugins.map(p => p.name), ['logger']);
       assert.strictEqual((db._hooks.beforeInsert || []).length, 0);
 
       // remove() 路径：重新加载配置后应用到第二个引擎，移除时同步卸载
@@ -305,9 +305,9 @@ function mongoCall(srv, doc) {
       mgr2.enable('hookmod');
       const db2 = new Database(':memory:');
       mgr2.applyTo(db2);
-      assert.strictEqual(db2._plugins.length, 1);
+      assert.strictEqual(db2._plugins.length, 2); // 内置 logger + hookmod
       mgr2.remove('hookmod');
-      assert.deepStrictEqual(db2._plugins.map(p => p.name), []);
+      assert.deepStrictEqual(db2._plugins.map(p => p.name), ['logger']);
       await db.close();
       await db2.close();
     } finally {
