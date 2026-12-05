@@ -9,7 +9,7 @@
 | To report a bug | [Bug report](https://github.com/vexify-org/JSQL-neo/issues/new?template=bug_report.yml) |
 | To request a feature | [Feature request](https://github.com/vexify-org/JSQL-neo/issues/new?template=feature_request.yml) |
 | To reach a human privately | **support@vexify.top** |
-| To report a vulnerability | **Privately** via [SECURITY.md](SECURITY.md) — never a public issue |
+| To report a vulnerability | **vbot@tinkmail.me** using [this exact format](doc/vuln-report-format.md) — never a public issue |
 | Plugin help (`install-systemd`, …) | [vexify-org/jsql-plugins](https://github.com/vexify-org/jsql-plugins) |
 
 Email is best for private or account-specific matters; technical questions belong in an issue so the answer helps everyone.

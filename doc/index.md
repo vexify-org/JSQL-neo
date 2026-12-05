@@ -30,6 +30,7 @@
 | [支持](../SUPPORT.md) | 求助渠道、支持版本范围 |
 | [治理](../GOVERNANCE.md) | 角色、决策方式、发版职责 |
 | [安全策略](../SECURITY.md) | 漏洞报告流程与支持版本 |
+| [漏洞报告格式](vuln-report-format.md) | 邮件模板（中英双语）与自动校验规则 |
 | [根目录 CHANGELOG](../CHANGELOG.md) | 逐条完整变更记录 |
 | [README](../README.md) | 项目总览与快速开始 |
 

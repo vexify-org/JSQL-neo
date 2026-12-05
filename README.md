@@ -350,4 +350,4 @@ Apache-2.0 License — contributions welcome!
 - **Email:** [support@vexify.top](mailto:support@vexify.top)
 - **Governance:** [GOVERNANCE.md](GOVERNANCE.md) — roles, decisions, releases
 - **Citation:** [CITATION.cff](CITATION.cff)
-- **Security:** [SECURITY.md](SECURITY.md) — please report vulnerabilities privately
+- **Security:** [SECURITY.md](SECURITY.md) — report privately to vbot@tinkmail.me using the [required format](doc/vuln-report-format.md)
