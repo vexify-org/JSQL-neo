@@ -18,7 +18,7 @@ jobs:
             secret: JSQL_PY_GH_TOKEN
     steps:
       - name: Dispatch to ${{ matrix.repository }}
-        uses: peter-evans/repository-dispatch@v4
+        uses: peter-evans/repository-dispatch@v3
         with:
           token: ${{ secrets[matrix.secret] }}
           repository: ${{ matrix.repository }}
@@ -27,6 +27,5 @@ jobs:
             {
               "tag": "${{ github.ref_name }}",
               "sha": "${{ github.sha }}",
-              "source_repo": "${{ github.repository }}",
-              "prerelease": ${{ contains(github.ref_name, '-fix.') }}
+              "source_repo": "${{ github.repository }}"
             }

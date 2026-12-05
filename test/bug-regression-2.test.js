@@ -288,6 +288,91 @@ console.warn = () => {};
       createError('ER_BAD_FIELD_ERROR', 'only').message === "Unknown column 'only' in '%s'");
   }
 
+  // ══════════════════════════════════════════════════════════
+  // audit7 H9-62..68 已 closed 修复的等价写法复测
+  // ══════════════════════════════════════════════════════════
+  console.log('--- H9-62 非 upsert 写命令 / $lookup 不登记空壳集合 ---');
+  {
+    const { createMongoServer } = require(path.join(ROOT, 'lib', 'mongo_server.js'));
+    const srv = createMongoServer({ port: 0, dataDir: ':memory:' });
+    const call = (cmd, body) => srv._dispatch(cmd, Object.assign({ $db: 'test' }, body));
+    await call('delete', { delete: 'ghost_del', deletes: [{ q: {} }] });
+    await call('update', { update: 'ghost_up', updates: [{ q: { a: 1 }, u: { $set: { b: 2 } }, upsert: false }] });
+    await call('findAndModify', { findAndModify: 'ghost_fam', query: { a: 1 }, update: { $set: { b: 2 } } });
+    await call('aggregate', { aggregate: 'anchor', pipeline:
+      [{ $lookup: { from: 'ghost_lookup', localField: 'x', foreignField: 'y', as: 'o' } }] });
+    ok('delete / 非 upsert update / 非 upsert fam / $lookup 都不登记空壳集合',
+      [...srv._autoCollections].length === 0, [...srv._autoCollections]);
+    // 对照：upsert 仍按需建表
+    await call('update', { update: 'upsert_coll', updates: [{ q: { a: 1 }, u: { $set: { b: 2 } }, upsert: true }] });
+    ok('upsert 仍按需登记集合', srv._autoCollections.has('test.upsert_coll'), [...srv._autoCollections]);
+    srv.close();
+  }
+
+  console.log('--- H9-63 NTH_VALUE 非法序号返回 NULL ---');
+  {
+    await q('CREATE TABLE h9g (id INT, v INT)');
+    await q("INSERT INTO h9g VALUES (1,10),(2,20),(3,30)");
+    const fr = 'ROWS BETWEEN UNBOUNDED PRECEDING AND UNBOUNDED FOLLOWING';
+    for (const n of [0, -1, -2]) {
+      const r = await q(`SELECT NTH_VALUE(v,${n}) OVER (ORDER BY id ${fr}) FROM h9g`);
+      ok(`NTH_VALUE(v,${n}) 结果全为 NULL`, eq(r.rows, [[null], [null], [null]]), r.rows);
+    }
+    const n2 = await q(`SELECT NTH_VALUE(v,2) OVER (ORDER BY id ${fr}) FROM h9g`);
+    ok('NTH_VALUE(v,2) 仍取帧内第 2 行', eq(n2.rows, [[20], [20], [20]]), n2.rows);
+  }
+
+  console.log('--- H9-64 EXTRACT 支持 TIME-only 串 ---');
+  {
+    const r = await q("SELECT EXTRACT(HOUR FROM '10:20:30'), EXTRACT(MINUTE FROM '10:20:30'), EXTRACT(SECOND FROM '10:20:30')");
+    ok("EXTRACT(HOUR/MINUTE/SECOND FROM '10:20:30') = 10/20/30", eq(r.rows, [[10, 20, 30]]), r.rows);
+  }
+
+  console.log('--- H9-65 DATE_ADD / DATE_SUB 识别 MICROSECOND ---');
+  {
+    const da = await q("SELECT DATE_ADD('2026-01-31 00:00:00', INTERVAL 1000000 MICROSECOND)");
+    ok('DATE_ADD 1000000 MICROSECOND = +1 秒', eq(da.rows, [['2026-01-31 00:00:01']]), da.rows);
+    const ds = await q("SELECT DATE_SUB('2026-01-31 00:00:01', INTERVAL 1000000 MICROSECOND)");
+    ok('DATE_SUB 1000000 MICROSECOND = -1 秒', eq(ds.rows, [['2026-01-31 00:00:00']]), ds.rows);
+  }
+
+  console.log('--- H9-66 未知列各路径挂 1054 错误码 ---');
+  {
+    const errOf = async (sql) => { try { await q(sql); return null; } catch (e) { return e; } };
+    await q('CREATE TABLE h9t (id INT PRIMARY KEY, v INT)');
+    await q("INSERT INTO h9t VALUES (1,10)");
+    const e1 = await errOf('INSERT INTO h9t (id,v,zz) VALUES (2,20,9)');
+    ok('INSERT 列清单未知列报 1054', e1 && e1.code === 1054, e1 && e1.message);
+    const e2 = await errOf('UPDATE h9t SET v=5 WHERE zz=1');
+    ok('UPDATE-WHERE 未知列报 1054', e2 && e2.code === 1054, e2 && e2.message);
+    const e3 = await errOf('DELETE FROM h9t WHERE zz=1');
+    ok('DELETE-WHERE 未知列报 1054', e3 && e3.code === 1054, e3 && e3.message);
+    const e4 = await errOf('SELECT zz FROM h9t');
+    ok('SELECT 投影未知列报 1054', e4 && e4.code === 1054, e4 && e4.message);
+  }
+
+  console.log('--- H9-67 JOIN ON / WHERE 坏表别名报 1054 ---');
+  {
+    const errOf = async (sql) => { try { await q(sql); return null; } catch (e) { return e; } };
+    await q('CREATE TABLE h9a (id INT PRIMARY KEY, name TEXT)');
+    await q('CREATE TABLE h9b (id INT PRIMARY KEY, aid INT)');
+    await q("INSERT INTO h9a VALUES (1,'alice')");
+    await q('INSERT INTO h9b VALUES (1,1)');
+    const e5 = await errOf('SELECT a.id FROM h9a a JOIN h9b b ON b.aid=z.id');
+    ok('JOIN ON 引用不存在别名 z 报 1054', e5 && e5.code === 1054, e5 && e5.message);
+    const e6 = await errOf('SELECT a.id FROM h9a a JOIN h9b b ON b.aid=a.id WHERE z.x=1');
+    ok('WHERE 引用不存在别名 z 报 1054', e6 && e6.code === 1054, e6 && e6.message);
+    const okJoin = await q('SELECT a.id FROM h9a a JOIN h9b b ON b.aid=a.id');
+    ok('合法 JOIN 结果不受影响', eq(okJoin.rows, [[1]]), okJoin.rows);
+  }
+
+  console.log('--- H9-68 主键冲突挂 1062 错误码 ---');
+  {
+    const errOf = async (sql) => { try { await q(sql); return null; } catch (e) { return e; } };
+    const e7 = await errOf('INSERT INTO h9t VALUES (1,20)');
+    ok('主键冲突报 1062', e7 && e7.code === 1062, e7 && e7.message);
+  }
+
   await db.stop();
 
   console.warn = realWarn;
