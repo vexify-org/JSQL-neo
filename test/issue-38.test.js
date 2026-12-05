@@ -134,8 +134,10 @@ async function testSql() {
     ok('#38 SQL hex literal insert succeeds', hex.ok === true, hex);
     const hexSel = await db.query('SELECT v FROM big');
     ok('#38 SQL hex literal keeps precision', hexSel.rows[0][0] === '9007199254740993', hexSel.rows);
-    const hexQ = await db.query("INSERT INTO big (v) VALUES (X'7FFFFFFFFFFFFFFF')");
-    ok("#38 SQL X'' literal insert succeeds", hexQ.ok === true, hexQ);
+    // 注：X'..' 在 MySQL 口径下是二进制字符串字面量（audit7 H8-58），不是十六进制整数；
+    // 整数列的十六进制字面量用 0x.. 形式。这里用 0x 覆盖 int64 上限值入库。
+    const hexQ = await db.query("INSERT INTO big (v) VALUES (0x7FFFFFFFFFFFFFFF)");
+    ok("#38 SQL 0x int64-max literal insert succeeds", hexQ.ok === true, hexQ);
 
     // 越界：SQL 与 API 都报 1292
     let sqlErr = null;
