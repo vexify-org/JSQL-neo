@@ -18,9 +18,9 @@ Use GitHub's private vulnerability reporting:
 
 https://github.com/vexify-org/JSQL-neo/security/advisories/new
 
-If private reporting is unavailable, contact the maintainer
-[@vexify-root](https://github.com/vexify-root) on GitHub and ask for a private
-channel before sharing details.
+If private reporting is unavailable, email **support@vexify.top** or contact the
+maintainer [@vexify-root](https://github.com/vexify-root) on GitHub and ask for a
+private channel before sharing details. Do not open a public issue.
 
 Please include:
 
@@ -87,18 +87,6 @@ legal action and will work with you on disclosure.
 - JavaScript modules and user-defined functions run in a restricted sandbox by
   default. Full host access requires explicit opt-in via
   `JSQL_ALLOW_UNSAFE_MODULES=1` or `JSQL_ALLOW_UNSAFE_UDF=1`.
-  - **Danger:** `JSQL_ALLOW_UNSAFE_UDF=1` executes registered function source
-    with `new Function`, granting full Node.js host access (filesystem, network,
-    `require`, `process`). Any code that can register a UDF can then execute
-    arbitrary commands. **Never set it in production, CI globals, or `.env`
-    files.** Keep it unset unless you fully trust every function source and
-    need closure/host capabilities. The same caution applies to
-    `JSQL_ALLOW_UNSAFE_MODULES=1`.
-- Native module downloads are verified against `SHA256SUMS` and fail closed.
-  `JSQL_ALLOW_UNVERIFIED_NATIVE=1` disables that integrity check entirely and
-  will install and load an unauthenticated binary — **a supply-chain risk**.
-  Do not set it in production; prefer pinning `JSQL_NATIVE_SHA256=<64-hex>`
-  if a release lacks a checksum.
 - Protocol servers enforce message-size limits and per-database access checks.
 
 See [CONTRIBUTING.md](CONTRIBUTING.md) for development and testing guidance.
