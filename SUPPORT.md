@@ -20,9 +20,8 @@ Search [existing issues](https://github.com/vexify-org/JSQL-neo/issues?q=is%3Ais
 
 | Version | Status |
 | --- | --- |
-| Latest `6.x` release | Supported — bug fixes and security fixes |
-| Older `6.x` releases | Best effort; upgrade first, then re-test |
-| `5.x` and older | Unsupported |
+| `6.10.x` (latest patch) | Supported — bug fixes and security fixes |
+| `< 6.10.x` (6.0–6.9, 5.x and older) | Unsupported — upgrade to `6.10.x` before reporting |
 
 Check your version with `jsql --version` or `npm ls jsql-neo`.
 
