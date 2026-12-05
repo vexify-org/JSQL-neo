@@ -326,8 +326,10 @@ Detailed docs live in `doc/` — click to read.
 | [doc/sql-reference.md](doc/sql-reference.md) | SQL: statements, data types, functions, operators, indexes |
 | [doc/xql-language.md](doc/xql-language.md) | XQL: in-process array query language reference |
 | [doc/cli.md](doc/cli.md) | CLI: `jsql tui`, `jsql serve`, `jsql ui` |
+| [doc/columnar.md](doc/columnar.md) | Columnar view: use cases, limits, DuckDB benchmarks |
 | [doc/changelog.md](doc/changelog.md) | Release notes |
 | [doc/release.md](doc/release.md) | Release process: versioning, tags, npm channels, backfilling |
+| [doc/OPEN-ISSUES-TODO.md](doc/OPEN-ISSUES-TODO.md) | Issue progress and per-issue fix log |
 
 ---
 
@@ -340,6 +342,8 @@ Apache-2.0 License — contributions welcome!
 - **Issues:** [Open an issue](https://github.com/vexify-org/JSQL-neo/issues)
 - **PRs:** Fork → branch → PR — thank you!
 - **Contributing:** [CONTRIBUTING.md](CONTRIBUTING.md)
+- **Contributors:** [CONTRIBUTORS.md](CONTRIBUTORS.md)
+- **Plugin list:** [PLUGINS.md](PLUGINS.md)
 - **Dev container:** [jsql-neo/devbox](https://github.com/jsql-neo/devbox) — reproducible dev environment (Docker/devcontainer)
 - **Code of Conduct:** [CODE_OF_CONDUCT.md](CODE_OF_CONDUCT.md)
 - **Security:** [SECURITY.md](SECURITY.md) — please report vulnerabilities privately

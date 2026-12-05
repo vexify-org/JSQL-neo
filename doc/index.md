@@ -1,6 +1,6 @@
 # JSQL-NEO 文档
 
-> 完整的离线文档站点 · 当前版本 **v6.10.3**（2026-11-30）
+> 完整的离线文档站点 · 当前版本 **v6.10.3**（2026-12-03）
 
 ## 📚 文档导航
 
@@ -21,7 +21,13 @@
 | [Redis](redis.md) | 数据类型、命令、TTL、快照 |
 | [列存（一键转换）](columnar.md) | 适用场景、限制、与 DuckDB 的真实基准 |
 | [变更日志](changelog.md) | 关键版本变更摘要 |
+| [Issue 修复进度](OPEN-ISSUES-TODO.md) | 历史 issue 统计与逐条修复明细 |
 | [发版流程](release.md) | 版本号、tag、npm 通道、产物补发 |
+| [贡献指南](../CONTRIBUTING.md) | 环境搭建、测试、提交与发版约定 |
+| [贡献者](../CONTRIBUTORS.md) | 维护者与贡献记录 |
+| [插件](../PLUGINS.md) | 插件清单、`install-systemd` 等 |
+| [行为准则](../CODE_OF_CONDUCT.md) | 社区行为规范 |
+| [安全策略](../SECURITY.md) | 漏洞报告流程与支持版本 |
 | [根目录 CHANGELOG](../CHANGELOG.md) | 逐条完整变更记录 |
 | [README](../README.md) | 项目总览与快速开始 |
 

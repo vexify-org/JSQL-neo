@@ -44,6 +44,13 @@
     "!nativesrc/**/target/",
     "postinstall.js",
     "test/",
+    "doc/",
+    "CHANGELOG.md",
+    "CONTRIBUTING.md",
+    "CONTRIBUTORS.md",
+    "PLUGINS.md",
+    "SECURITY.md",
+    "CODE_OF_CONDUCT.md",
     "README.md",
     "LICENSE"
   ],
