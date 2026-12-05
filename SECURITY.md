@@ -22,6 +22,10 @@ If private reporting is unavailable, email **support@vexify.top** or contact the
 maintainer [@vexify-root](https://github.com/vexify-root) on GitHub and ask for a
 private channel before sharing details. Do not open a public issue.
 
+Alternate addresses, in order of preference: **vexify@qq.com**,
+**vexify@foxmail.com**, **vexify@tinkmail.me**. Use whichever you trust; include
+the affected version and a way to reply securely.
+
 Please include:
 
 - Affected version and commit/tag

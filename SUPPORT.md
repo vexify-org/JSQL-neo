@@ -14,6 +14,9 @@
 
 Email is best for private or account-specific matters; technical questions belong in an issue so the answer helps everyone.
 
+Primary address: **support@vexify.top** — alternates: `vexify@qq.com`,
+`vexify@foxmail.com`, `vexify@tinkmail.me`.
+
 Search [existing issues](https://github.com/vexify-org/JSQL-neo/issues?q=is%3Aissue) before opening a new one. Duplicates are closed with a link to the original.
 
 ## Supported versions

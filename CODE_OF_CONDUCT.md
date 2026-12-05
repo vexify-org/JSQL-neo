@@ -61,7 +61,9 @@ representative at an online or offline event.
 Instances of abusive, harassing, or otherwise unacceptable behavior may be
 reported to the community leaders responsible for enforcement by contacting the
 project maintainer [@vexify-root](https://github.com/vexify-root) privately on
-GitHub. If you do not receive a response, use GitHub's report abuse tool.
+GitHub, or by email at **support@vexify.top** (alternates: `vexify@qq.com`,
+`vexify@foxmail.com`, `vexify@tinkmail.me`). If you do not receive a response,
+use GitHub's report abuse tool.
 
 All complaints will be reviewed and investigated promptly and fairly.
 
