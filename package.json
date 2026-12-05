@@ -46,6 +46,7 @@
     "test/",
     "doc/",
     "CHANGELOG.md",
+    "AUTHORS.md",
     "CONTRIBUTING.md",
     "CONTRIBUTORS.md",
     "PLUGINS.md",

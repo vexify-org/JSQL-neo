@@ -342,6 +342,7 @@ Apache-2.0 License — contributions welcome!
 - **Issues:** [Open an issue](https://github.com/vexify-org/JSQL-neo/issues)
 - **PRs:** Fork → branch → PR — thank you!
 - **Contributing:** [CONTRIBUTING.md](CONTRIBUTING.md)
+- **Authors:** [AUTHORS.md](AUTHORS.md)
 - **Contributors:** [CONTRIBUTORS.md](CONTRIBUTORS.md)
 - **Plugin list:** [PLUGINS.md](PLUGINS.md)
 - **Dev container:** [jsql-neo/devbox](https://github.com/jsql-neo/devbox) — reproducible dev environment (Docker/devcontainer)
