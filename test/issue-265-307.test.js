@@ -65,7 +65,7 @@ const sleep = (ms) => new Promise(r => setTimeout(r, ms));
       c._stmtSeq = 0;
       c._stmts = new Map();
       c.currentDb = 'app';
-      c.server = { _getDatabase: async () => engine };
+      c.server = { _getDatabase: async () => engine, _getEngine: async () => engine };
       c.packets = [];
       c.socket = { writable: true, write: (b) => c.packets.push(b.slice(4)), end() {} };
       return c;
