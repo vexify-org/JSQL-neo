@@ -193,9 +193,9 @@ test("DATE('2024-02-29') 闰年正确", async () => {
   assert.strictEqual(await one(q, "SELECT DATE('2024-02-29')"), '2024-02-29');
 });
 
-test("DATE('2026-02-29') 非法日期溢出修正为 '2026-03-01'", async () => {
+test("DATE('2026-02-29') 非法日历日返回 NULL（与 CAST AS DATE 口径一致）", async () => {
   const { q } = makeDb();
-  assert.strictEqual(await one(q, "SELECT DATE('2026-02-29')"), '2026-03-01');
+  assert.strictEqual(await one(q, "SELECT DATE('2026-02-29')"), null);
 });
 
 test("YEAR('9999-12-31') 返回 9999", async () => {
