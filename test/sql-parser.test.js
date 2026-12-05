@@ -430,7 +430,7 @@ const rowsOf = (r) => (Array.isArray(r) ? r[0] : r).rows;
     const e4 = mkEngine();
     let dupErr = null;
     try { await executeSQL(e4, "INSERT INTO emp (id, dept) VALUES (1, 'dup')", OPTS); } catch (err) { dupErr = err; }
-    ok('默认主键冲突仍报 ER_DUP_ENTRY', dupErr && /ER_DUP_ENTRY/.test(dupErr.message));
+    ok('默认主键冲突仍报 ER_DUP_ENTRY(1062)', dupErr && dupErr.code === 1062 && /Duplicate entry/i.test(dupErr.message), dupErr && (dupErr.code || dupErr.message));
 
     const e5 = mkEngine();
     const ig = await executeSQL(e5, "INSERT IGNORE INTO emp (id, dept) VALUES (1, 'ignored')", OPTS);
