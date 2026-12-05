@@ -10,7 +10,9 @@
 # Wire-protocol servers and compatibility layers.
 /lib/mysql_server.js     @vexify-root @vexify-coder
 /lib/pg_server.js        @vexify-root @vexify-coder
-/lib/mongo_server.js     @vexify-root @vexify-coder
+/lib/mongo_server.js     @vexify-root @vexify-coder @aqeelat
+/lib/objectid.js        @aqeelat
+/test/mongo-*.test.js    @aqeelat
 /lib/redis_server.js     @vexify-root @vexify-coder
 /lib/multiserver.js      @vexify-root @vexify-coder
 

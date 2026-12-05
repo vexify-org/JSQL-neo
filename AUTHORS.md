@@ -10,11 +10,16 @@ JSQL-NEO is created and maintained by **vexify-org**.
 | [@vexify-coder](https://github.com/vexify-coder) | Core engine, SQL layer, wire protocols |
 | [@vexify-build](https://github.com/vexify-build) | Build, CI, release automation, native artifacts |
 
+## Module maintainers
+
+| GitHub | Area |
+| --- | --- |
+| [@aqeelat](https://github.com/aqeelat) | MongoDB module lead — wire protocol, BSON/query compatibility, persistence |
+
 ## Contributors
 
 Thanks to everyone who has contributed code, tests, documentation or bug reports:
 
-[@aqeelat](https://github.com/aqeelat) ·
 [@iwp6481](https://github.com/iwp6481) ·
 [@IG-ABHINAV](https://github.com/IG-ABHINAV) ·
 [@MonkeyCode-AI](https://github.com/MonkeyCode-AI) ·
