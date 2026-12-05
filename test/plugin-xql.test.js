@@ -10,6 +10,8 @@
  *   6. native 引擎（可用时）同样工作
  */
 const path = require('path');
+const fs = require('fs');
+const os = require('os');
 const ROOT = path.join(__dirname, '..');
 const { Database } = require(path.join(ROOT, 'index.js'));
 const plugins = require(path.join(ROOT, 'lib/plugins'));
@@ -147,11 +149,147 @@ async function testInstalledPluginAutoLoad() {
   }
 }
 
+// audit7 H7-50：install 同步抛错时，已 expose 的 API 与私有 store 不能残留为孤儿条目。
+async function testInstallSyncRollback() {
+  console.log('\n===== audit7 H7-50 install 同步抛错回滚 API/store =====');
+  const db = new Database(':memory:', { modules: false });
+  await db.start();
+  const plugin = {
+    name: 'orphan-bad',
+    install(engine, ctx) {
+      ctx.expose({ hello: () => 'world' });
+      ctx.store.set('k', 1);
+      throw new Error('boom in install');
+    }
+  };
+  let threw = false;
+  try { db.use(plugin); } catch (e) { threw = /boom in install/.test(e.message); }
+  ok('同步抛错被 rethrow', threw);
+  ok('_plugins 未登记', db._plugins.length === 0);
+  ok('_pluginApis 无残留', [...db._pluginApis.keys()].length === 0);
+  ok('_pluginStores 无残留', [...db._pluginStores.keys()].length === 0);
+  ok('db.plugin(name) 取不到孤儿 API', db.plugin('orphan-bad') === null);
+  await db.stop();
+}
+
+// audit7 H7-51：install 返回拒绝 Promise 时必须走同一套回滚，且不能产生悬空 unhandledRejection。
+async function testInstallAsyncRejectRollback() {
+  console.log('\n===== audit7 H7-51 install 异步拒绝回滚 =====');
+  const db = new Database(':memory:', { modules: false });
+  await db.start();
+  let unhandled = 0;
+  const onUnhandled = (e) => { unhandled++; };
+  process.on('unhandledRejection', onUnhandled);
+  try {
+    const plugin = {
+      name: 'async-bad',
+      install() { return Promise.reject(new Error('async boom')); },
+      hooks: { beforeInsert(t, d) { /* 登记后应被回滚 */ } }
+    };
+    db.use(plugin);
+    // 等待拒绝 Promise 结算，异步回滚在 microtask 中完成
+    await new Promise(r => setTimeout(r, 30));
+    ok('异步失败后 _plugins 未登记', db._plugins.length === 0);
+    ok('异步失败后钩子已回滚', (db._hooks.beforeInsert || []).length === 0);
+    ok('异步失败后 API 注册表无残留', [...db._pluginApis.keys()].length === 0);
+    ok('异步失败后私有 store 无残留', [...db._pluginStores.keys()].length === 0);
+    ok('无悬空 unhandledRejection', unhandled === 0);
+  } finally {
+    process.removeListener('unhandledRejection', onUnhandled);
+  }
+  await db.stop();
+}
+
+// audit7 H7-52：restore() / import() 整表批量装载必须失效插件侧缓存（xql 不读陈旧快照）。
+async function testRestoreImportInvalidatesXql() {
+  console.log('\n===== audit7 H7-52 restore/import 钩子与缓存失效 =====');
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'a7-pr8-'));
+
+  // restore 路径
+  {
+    const db = new Database(':memory:', { modules: false });
+    await db.start();
+    db.use(xqlPlugin());
+    await db.createTable('t', { id: { type: 'integer', primaryKey: true }, v: { type: 'string' } });
+    await db.insert('t', [{ id: 1, v: 'a' }, { id: 2, v: 'b' }]);
+    await db.xql('FROM t |> SELECT id, v'); // 预热缓存
+    const backup = path.join(dir, 'backup.json');
+    fs.writeFileSync(backup, JSON.stringify({ t: [{ id: 9, v: 'restored' }] }));
+    db.restore(backup);
+    const after = await db.xql('FROM t |> SELECT id, v');
+    ok('restore 后 xql 读到恢复后的新行', eq(after, [{ id: 9, v: 'restored' }]), after);
+    await db.stop();
+  }
+
+  // import 路径
+  {
+    const db = new Database(':memory:', { modules: false });
+    await db.start();
+    db.use(xqlPlugin());
+    await db.createTable('t', { id: { type: 'integer', primaryKey: true }, v: { type: 'string' } });
+    await db.insert('t', [{ id: 1, v: 'a' }]);
+    await db.xql('FROM t |> SELECT id'); // 预热缓存
+    db.import({ t: [{ id: 7, v: 'imported' }] });
+    const after = await db.xql('FROM t |> SELECT id, v');
+    ok('import 后 xql 读到导入后的新行', eq(after, [{ id: 7, v: 'imported' }]), after);
+    await db.stop();
+  }
+  fs.rmSync(dir, { recursive: true, force: true });
+}
+
+// audit7 H7-54：文档承诺的 jsql.mod 构建器必须注入 vm 沙箱，模块可按构建器格式注册。
+async function testModBuilderApi() {
+  console.log('\n===== audit7 H7-54 jsql.mod 构建器注入沙箱 =====');
+  const { ModuleManager } = require(path.join(ROOT, 'lib', 'mod.js'));
+  const dir = fs.mkdtempSync(path.join(__dirname, '.tmp-a7pr8-'));
+  try {
+    const modFile = path.join(dir, 'builder-mod.js');
+    fs.writeFileSync(modFile, [
+      "jsql.mod.nameset('builder-mod');",
+      "jsql.mod.on('beforeInsert', (t, d) => d);",
+      "module.exports = { name: 'builder-mod' };",
+      ''
+    ].join('\n'), 'utf8');
+    const cfg = path.join(dir, 'config.json');
+    const mgr = new ModuleManager(cfg);
+    mgr.add(modFile);
+    const loaded = mgr.get('builder-mod');
+    ok('构建器 nameset 注册模块名', loaded.name === 'builder-mod');
+    ok('构建器 on() 收集到钩子', Array.isArray(loaded.hooks.beforeInsert) && loaded.hooks.beforeInsert.length === 1);
+
+    mgr.enable('builder-mod');
+    const db = new Database(':memory:', { modules: false });
+    await db.start();
+    mgr.applyTo(db);
+    ok('构建器模块应用到引擎', db._plugins.some(p => p.name === 'builder-mod'));
+    ok('构建器登记的钩子已生效', (db._hooks.beforeInsert || []).length === 1);
+    await db.stop();
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+}
+
+// audit7 H7-56：PG SSLRequest / CancelRequest 保留长度必须嗅探为 pg，不能兜底到 Redis。
+async function testSniffPgControlMessages() {
+  console.log('\n===== audit7 H7-56 MultiServer 嗅探 PG 控制消息 =====');
+  const { sniffProtocol } = require(path.join(ROOT, 'lib', 'multiserver.js'));
+  const be32 = (n) => { const b = Buffer.alloc(4); b.writeInt32BE(n, 0); return b; };
+  ok('PG 启动包长度 → pg', sniffProtocol(be32(1966)) === 'pg');
+  ok('PG SSLRequest 80877103 → pg', sniffProtocol(be32(80877103)) === 'pg');
+  ok('PG CancelRequest 80877102 → pg', sniffProtocol(be32(80877102)) === 'pg');
+  ok('Redis PING → redis', sniffProtocol(Buffer.from('PING\r\n')) === 'redis');
+}
+
 (async () => {
   await testEngine(Database, 'Database (Pure JS)');
   await testAutoLoadOff();
   await testTableName();
   await testInstalledPluginAutoLoad();
+  await testInstallSyncRollback();
+  await testInstallAsyncRejectRollback();
+  await testRestoreImportInvalidatesXql();
+  await testModBuilderApi();
+  await testSniffPgControlMessages();
 
   // native 引擎（Linux 上可用；Android 等平台无二进制时跳过）
   try {
