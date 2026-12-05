@@ -126,6 +126,52 @@ const eq = (a, b) => JSON.stringify(a) === JSON.stringify(b);
     await one("SELECT JSON_ARRAY_LENGTH('{\"a\":1}')") === null);
   ok('JSON_ARRAY_LENGTH 空数组', await one("SELECT JSON_ARRAY_LENGTH('[]')") === 0);
 
+  // ---- audit7 H8-58/59/60/61：参数绑定 / DDL 守卫 / 占位符校验 / LIMIT 边界 ----
+  console.log('\n--- audit7 H8 参数绑定与守卫回归 ---');
+
+  // H8-58：X'..' 是二进制字符串字面量，不能被当成十六进制整数解析
+  await q('CREATE TABLE h8_58 (id INT PRIMARY KEY, s TEXT)');
+  await executeSQL(db, 'INSERT INTO h8_58 VALUES (?, ?)', [1, Buffer.from('hello')]);
+  ok("X'68656c6c6f' 返回二进制串 hello",
+    await one("SELECT X'68656c6c6f'") === 'hello');
+  ok('X\'\' 是合法空二进制串', await one("SELECT X''") === '');
+  ok('Buffer 参数绑进 TEXT 列落库为原文本',
+    eq(await rows('SELECT s FROM h8_58'), [['hello']]),
+    await rows('SELECT s FROM h8_58'));
+  ok('X\'..\' 可用于等值比较',
+    eq(await rows("SELECT s FROM h8_58 WHERE s = X'68656c6c6f'"), [['hello']]));
+  ok('0x.. 仍是十六进制整数（未被一并禁掉）', await one('SELECT 0x3F') === 63);
+
+  // H8-59：ALTER TABLE ... DROP COLUMN 是标准迁移 DDL，默认安全模式不应拦截
+  const dbGuard = new Database(':memory:');
+  await executeSQL(dbGuard, 'CREATE TABLE h8_59 (id INT PRIMARY KEY, a INT)');
+  await executeSQL(dbGuard, 'INSERT INTO h8_59 VALUES (1, 10)');
+  let guardErr = null;
+  try {
+    await executeSQL(dbGuard, 'ALTER TABLE h8_59 DROP COLUMN a');
+  } catch (e) { guardErr = e.message; }
+  ok('默认配置下 DROP COLUMN 不被守卫拦截', guardErr === null, guardErr);
+  ok('DROP COLUMN 后列已删除',
+    eq((await executeSQL(dbGuard, 'SELECT * FROM h8_59')).rows, [[1]]));
+
+  // H8-60：零参数调用时裸 ? 必须报「参数不足」，不能静默求值为 NULL
+  let miss1 = null, miss2 = null;
+  try { await executeSQL(db, 'SELECT ?'); } catch (e) { miss1 = e.message; }
+  try { await executeSQL(db, 'SELECT ?, ?'); } catch (e) { miss2 = e.message; }
+  ok('0 参数 1 占位符报错', /Not enough parameters/.test(miss1 || ''), miss1);
+  ok('0 参数 2 占位符报错', /Not enough parameters/.test(miss2 || ''), miss2);
+  ok('无占位符的普通查询不受影响', await one('SELECT 1') === 1);
+
+  // H8-61：MySQL「无限制」上限 2^64-1 必须可用
+  await q('CREATE TABLE h8_61 (id INT PRIMARY KEY)');
+  await q('INSERT INTO h8_61 VALUES (1),(2),(3)');
+  ok('LIMIT 18446744073709551615 取到结果集末尾',
+    eq(await rows('SELECT id FROM h8_61 LIMIT 18446744073709551615'), [[1], [2], [3]]));
+  ok('LIMIT 9223372036854775807 不被拒',
+    eq(await rows('SELECT id FROM h8_61 LIMIT 9223372036854775807'), [[1], [2], [3]]));
+  ok('LIMIT 0,18446744073709551615 不被拒',
+    eq(await rows('SELECT id FROM h8_61 ORDER BY id LIMIT 0, 18446744073709551615'), [[1], [2], [3]]));
+
   console.log(`\n${pass} passed, ${fail} failed`);
   process.exit(fail === 0 ? 0 : 1);
 })().catch(e => { console.error('💥', e); process.exit(1); });
