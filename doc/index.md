@@ -24,13 +24,13 @@
 | [Issue 修复进度](OPEN-ISSUES-TODO.md) | 历史 issue 统计与逐条修复明细 |
 | [发版流程](release.md) | 版本号、tag、npm 通道、产物补发 |
 | [贡献指南](../CONTRIBUTING.md) | 环境搭建、测试、提交与发版约定 |
-| [作者](../AUTHORS.md) | 核心团队与贡献者 |
 | [贡献者](../CONTRIBUTORS.md) | 维护者与贡献记录 |
 | [插件](../PLUGINS.md) | 插件清单、`install-systemd` 等 |
 | [行为准则](../CODE_OF_CONDUCT.md) | 社区行为规范 |
 | [支持](../SUPPORT.md) | 求助渠道、支持版本范围 |
 | [治理](../GOVERNANCE.md) | 角色、决策方式、发版职责 |
 | [安全策略](../SECURITY.md) | 漏洞报告流程与支持版本 |
+| [漏洞报告格式](vuln-report-format.md) | 邮件模板（中英双语）与自动校验规则 |
 | [根目录 CHANGELOG](../CHANGELOG.md) | 逐条完整变更记录 |
 | [README](../README.md) | 项目总览与快速开始 |
 

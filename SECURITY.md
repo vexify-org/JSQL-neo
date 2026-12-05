@@ -2,29 +2,35 @@
 
 ## Supported versions
 
-| Version | Supported |
-| ------- | --------- |
-| 6.7.x   | Yes       |
-| < 6.7   | No        |
+| Version   | Supported |
+| --------- | --------- |
+| 6.10.x    | Yes       |
+| < 6.10.x  | No        |
 
-Only the latest 6.7.x release receives security fixes. Please upgrade before
-reporting an issue that may already be fixed.
+Only the latest 6.10.x release receives security fixes. Everything below 6.10.0
+— including 6.9.x and 5.x — is unsupported; please upgrade before reporting an
+issue that may already be fixed.
 
 ## Reporting a vulnerability
 
 **Do not open a public issue for security vulnerabilities.**
 
-Use GitHub's private vulnerability reporting:
+### Email (recommended)
+
+Send your report to **vbot@tinkmail.me** using exactly the format described in
+[doc/vuln-report-format.md](doc/vuln-report-format.md) (English and Chinese are
+both accepted). The mailbox is machine-filtered: a message is only accepted when
+the subject starts with `[JSQL-neo Vulnerability Report]`, the severity is
+`CRITICAL`/`HIGH`/`MEDIUM`/`LOW`, every required field is present and reproduction
+steps are numbered. Anything else is ignored.
+
+### GitHub private advisory
 
 https://github.com/vexify-org/JSQL-neo/security/advisories/new
 
-If private reporting is unavailable, email **support@vexify.top** or contact the
-maintainer [@vexify-root](https://github.com/vexify-root) on GitHub and ask for a
-private channel before sharing details. Do not open a public issue.
-
-Alternate addresses, in order of preference: **vexify@qq.com**,
-**vexify@foxmail.com**, **vexify@tinkmail.me**. Use whichever you trust; include
-the affected version and a way to reply securely.
+If neither channel works, email **support@vexify.top** or contact the maintainer
+[@vexify-root](https://github.com/vexify-root) on GitHub and ask for a private
+channel before sharing details. Do not open a public issue.
 
 Please include:
 

@@ -9,13 +9,10 @@
 | To report a bug | [Bug report](https://github.com/vexify-org/JSQL-neo/issues/new?template=bug_report.yml) |
 | To request a feature | [Feature request](https://github.com/vexify-org/JSQL-neo/issues/new?template=feature_request.yml) |
 | To reach a human privately | **support@vexify.top** |
-| To report a vulnerability | **Privately** via [SECURITY.md](SECURITY.md) — never a public issue |
+| To report a vulnerability | **vbot@tinkmail.me** using [this exact format](doc/vuln-report-format.md) — never a public issue |
 | Plugin help (`install-systemd`, …) | [vexify-org/jsql-plugins](https://github.com/vexify-org/jsql-plugins) |
 
 Email is best for private or account-specific matters; technical questions belong in an issue so the answer helps everyone.
-
-Primary address: **support@vexify.top** — alternates: `vexify@qq.com`,
-`vexify@foxmail.com`, `vexify@tinkmail.me`.
 
 Search [existing issues](https://github.com/vexify-org/JSQL-neo/issues?q=is%3Aissue) before opening a new one. Duplicates are closed with a link to the original.
 
@@ -23,9 +20,8 @@ Search [existing issues](https://github.com/vexify-org/JSQL-neo/issues?q=is%3Ais
 
 | Version | Status |
 | --- | --- |
-| Latest `6.x` release | Supported — bug fixes and security fixes |
-| Older `6.x` releases | Best effort; upgrade first, then re-test |
-| `5.x` and older | Unsupported |
+| `6.10.x` (latest patch) | Supported — bug fixes and security fixes |
+| `< 6.10.x` (6.0–6.9, 5.x and older) | Unsupported — upgrade to `6.10.x` before reporting |
 
 Check your version with `jsql --version` or `npm ls jsql-neo`.
 
