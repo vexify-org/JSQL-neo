@@ -51,6 +51,11 @@ declare namespace JSQLNeo {
     sort?: Record<string, 1 | -1>;
   }
 
+  /** nedb 风格删除选项：`multi: true` 删除全部匹配，缺省只删首条 */
+  export interface RemoveOptions {
+    multi?: boolean;
+  }
+
   export interface JSQLOptions {
     dataDir?: string;
     flushThreshold?: number;
@@ -114,6 +119,10 @@ declare namespace JSQLNeo {
     update(table: string, filter: Record<string, unknown>, updates: Record<string, unknown>): Promise<number>;
     /** 按过滤条件批量删除，返回 { ok, count } */
     removeWhere(table: string, filter: Record<string, unknown>): Promise<{ ok: boolean; count: number }>;
+    /** 按条件硬删除（nedb 语义）：`options.multi` 缺省只删首条，`multi: true` 删全部匹配，返回 { ok, count } */
+    remove(table: string, filter: Record<string, unknown>, options?: RemoveOptions): Promise<{ ok: boolean; count: number }>;
+    /** 按条件软删除（标记 `_deleted`）：默认 find/count 不可见，可经表级 restore 恢复，返回 { ok, count } */
+    softDelete(table: string, filter: Record<string, unknown>, options?: RemoveOptions): Promise<{ ok: boolean; count: number }>;
     /** 清空整表，返回删除行数 */
     truncate(table: string): Promise<number>;
     /** 重命名表 */
@@ -400,6 +409,10 @@ declare namespace JSQLNeo {
     query(sql: string, paramsOrOpts?: unknown[] | SQLOptions, opts?: SQLOptions): Promise<SQLResult>;
     update(table: string, filter: Record<string, unknown>, data: Record<string, unknown>): Promise<number>;
     removeWhere(table: string, filter: Record<string, unknown>): Promise<number>;
+    /** 按条件硬删除（nedb 语义），返回 { ok, count } */
+    remove(table: string, filter: Record<string, unknown>, options?: RemoveOptions): Promise<{ ok: boolean; count: number }>;
+    /** 按条件软删除（标记 `_deleted`），默认不可见、可恢复，返回 { ok, count } */
+    softDelete(table: string, filter: Record<string, unknown>, options?: RemoveOptions): Promise<{ ok: boolean; count: number }>;
     count(table: string): Promise<number>;
     getTables(): Promise<string[]>;
     dropTable(name: string): Promise<void>;
