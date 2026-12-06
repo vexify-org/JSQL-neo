@@ -33,6 +33,31 @@ function printModules(list) {
 
 const manager = new ModuleManager();
 
+// #680/#683：监听前统一校验 --port。非数字端口会被 Node 当成 Unix 域套接字路径，
+// 在 cwd 留下同名套接字文件且错误被吞掉；这里在参数校验阶段就拒绝非法取值。
+// 返回归一后的整数端口；未传参时返回 null（走各命令默认端口）。
+function parseListenPort(raw, flag) {
+  if (raw === undefined || raw === null || raw === '') return null;
+  const n = Number(raw);
+  if (!Number.isInteger(n) || n < 0 || n > 65535) {
+    throw new Error(`--${flag} 取值非法：'${raw}' 不是 0–65535 之间的整数端口。请传一个空闲的 TCP 端口号（传 0 表示由系统临时分配）。`);
+  }
+  return n;
+}
+
+// #683：把底层 listen errno 翻译成面向用户的中文提示，指明 --port 参数与处置建议。
+function formatListenError(err, flag) {
+  const code = err && err.code;
+  const port = err && err.port != null ? err.port : '';
+  if (code === 'EADDRINUSE') {
+    return `--${flag} 端口 ${port} 已被占用（EADDRINUSE）。请换一个空闲端口，或传 --port 0 让系统分配临时端口。`;
+  }
+  if (code === 'EACCES') {
+    return `--${flag} 端口 ${port} 无监听权限（EACCES）。请换一个大于 1024 的空闲端口。`;
+  }
+  return `--${flag} 监听失败（${err && err.message}）。请检查 --${flag} 取值（0–65535），或更换一个空闲端口。`;
+}
+
 const RAW_ARGV = process.argv.slice(2);
 
 const _pkg = require('../package.json');
@@ -318,15 +343,18 @@ const cli = (yaggs || require('./yaggs-fallback').buildYaggsFallback(_pkg))({
     sub.option('log', { type: 'boolean', description: 'Log queries to stdout' });
     sub.option('mysql-only', { type: 'boolean', description: 'Serve the MySQL wire protocol only' });
   }, async (argv) => {
+    let port;
+    try { port = parseListenPort(argv.port, 'port'); }
+    catch (e) { console.error('Error: ' + e.message); process.exit(1); return; }
     const options = {
-      port: argv.port != null ? argv.port : 3306,
+      port: port != null ? port : 3306,
       host: argv.host || '127.0.0.1',
       dataDir: argv['data-dir'],
       noAuth: argv['no-auth'] === true,
     };
     if (argv.log) options.onQuery = (q) => console.log('[sql]', q);
     options.onError = (err) => {
-      console.error(`serve failed: ${err.message}`);
+      console.error('Error: ' + formatListenError(err, 'port'));
       process.exit(1);
     };
     const mysqlOnly = argv['mysql-only'] === true;
@@ -458,9 +486,12 @@ const cli = (yaggs || require('./yaggs-fallback').buildYaggsFallback(_pkg))({
     sub.option('auth-token', { type: 'string', description: 'Require this Bearer token for /api/*' });
     sub.option('readonly', { type: 'boolean', description: 'Never write back to disk' });
   }, async (argv) => {
+    let listenPort;
+    try { listenPort = parseListenPort(argv.port, 'port'); }
+    catch (e) { console.error('Error: ' + e.message); process.exit(1); return; }
     const { WebUI } = require('../lib/web_ui');
     const ui = new WebUI({
-      port: argv.port != null ? argv.port : 8080,
+      port: listenPort != null ? listenPort : 8080,
       host: argv.host,
       dataDir: argv['data-dir'] || '.',
       authToken: argv['auth-token'],
@@ -486,7 +517,7 @@ const cli = (yaggs || require('./yaggs-fallback').buildYaggsFallback(_pkg))({
       process.once('SIGINT', shutdown);
       process.once('SIGTERM', shutdown);
       setInterval(() => {}, 1 << 30);
-    } catch (e) { console.error(`Error: ${e.message}`); process.exitCode = 1; }
+    } catch (e) { console.error('Error: ' + formatListenError(e, 'port')); process.exitCode = 1; }
   })
   .command('tui', 'Interactive SQL terminal (zero-dependency TUI)', (sub) => {
     sub.option('data-dir', { alias: ['d'], type: 'string', description: 'Data directory (default: in-memory)' });
@@ -508,16 +539,23 @@ const cli = (yaggs || require('./yaggs-fallback').buildYaggsFallback(_pkg))({
     sub.option('auth', { type: 'string', description: 'Require this password for AUTH' });
     sub.option('log', { type: 'boolean', description: 'Log commands to stdout' });
   }, (argv) => {
+    let listenPort;
+    try { listenPort = parseListenPort(argv.port, 'port'); }
+    catch (e) { console.error('Error: ' + e.message); process.exit(1); return; }
     const { createRedisServer } = require('../lib/redis_server');
     const srv = createRedisServer({
-      port: argv.port != null ? argv.port : 6379,
+      port: listenPort != null ? listenPort : 6379,
       host: argv.host || '127.0.0.1',
       dataDir: argv['data-dir'],
       password: argv.auth || null,
       onQuery: argv.log ? (c) => console.log('[redis]', c.join(' ')) : null,
+      onError: (err) => {
+        console.error('Error: ' + formatListenError(err, 'port'));
+        process.exit(1);
+      },
     });
     srv.listen();
-    console.log(`jsql-neo Redis server on ${argv.host || '127.0.0.1'}:${argv.port != null ? argv.port : 6379}${argv['data-dir'] ? ' (data: ' + argv['data-dir'] + ')' : ''}`);
+    console.log(`jsql-neo Redis server on ${argv.host || '127.0.0.1'}:${listenPort != null ? listenPort : 6379}${argv['data-dir'] ? ' (data: ' + argv['data-dir'] + ')' : ''}`);
     // #489：优雅关闭 Redis 服务端（含快照落盘）。
     const shutdown = () => { srv.stop(); process.exit(0); };
     process.once('SIGINT', shutdown);
