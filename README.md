@@ -110,7 +110,7 @@ db.stop();
 ### Wire protocol server
 
 ```bash
-jsql serve --port 3306 --data-dir ./data
+jsql serve --port 3306 --data-dir ./data --no-auth
 ```
 
 All four protocols share the same port:
@@ -128,6 +128,11 @@ mongosh "mongodb://127.0.0.1:3306/app?directConnection=true"
 # Redis clients (redis-cli, ioredis …)
 redis-cli -h 127.0.0.1 -p 3306 PING
 ```
+
+`--no-auth` allows connections without a password and is intended for local
+development only. Without it, the server rejects every client connection by
+default; configure authentication before exposing the port to any non-local
+network.
 
 Pass `--mysql-only` to serve the MySQL wire protocol alone.
 

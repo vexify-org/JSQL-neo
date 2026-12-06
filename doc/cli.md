@@ -72,10 +72,13 @@ jsql update --dry-run        # 打印将要执行的命令
 ## serve — 单端口多协议服务器
 
 ```bash
-jsql serve --port 3306 --data-dir ./data
+jsql serve --port 3306 --data-dir ./data --no-auth
 jsql serve --port 3306 --host 127.0.0.1 --data-dir ./data --no-auth --log
 jsql serve --port 3306 --mysql-only      # 只提供 MySQL 协议（旧行为）
 ```
+
+> 默认（不带 `--no-auth`）服务器拒绝所有客户端连接；`--no-auth` 仅用于本地开发，
+> 生产环境请先配置认证再对外暴露。
 
 | 选项 | 说明 |
 | --- | --- |
@@ -122,6 +125,9 @@ jsql redis --port 6379 --data-dir ./data    # 独立 Redis 协议服务器
 jsql bench --rows 10000 --iterations 100    # 内置基准
 ```
 
+> `jsql ui` 只监听回环地址时，浏览器同源页面可直接查询；加 `--auth-token <token>` 后，
+> 所有 `/api/*` 请求需带 `Authorization: Bearer <token>`。
+
 ## export / import — 数据迁移
 
 ```bash
@@ -138,6 +144,10 @@ jsql import data.csv --table users --db ./data/app.json
 | `--table` | CSV 导入的目标表（必需） |
 | `--strict` | 导入遇错即中止 |
 | `--json` | 输出机器可读结果 |
+
+> CSV 导入要求目标表已存在。表不存在时，先用 SQL 建表，或在 CSV 同目录放
+> `<file>.csv.schema.json`（形如 `{"id":"integer primary key","name":"string"}`）
+> 供导入时自动建表；报错信息会给出对应的下一步。
 
 ## plugin — 插件注册表
 
