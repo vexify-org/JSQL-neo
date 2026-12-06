@@ -73,6 +73,33 @@ function buildYaggsFallback(pkg) {
         return;
       }
 
+      // 子命令级 --help/-h：在进入 handler 之前拦截，避免降级模式下
+      // `serve`/`redis` 起常驻服务、`star` 走 OAuth、`bench` 真跑基准、
+      // `uninstall` 进入删除确认流程（对照真实 yaggs 在 parse 阶段即拦 result.help）。
+      const HELP_FLAGS = new Set(['--help', '-h', 'help']);
+      if (args.slice(1).some((a) => HELP_FLAGS.has(a))) {
+        const opts = [];
+        const sub = {
+          option(name, cfg) { opts.push({ name, cfg: cfg || {} }); return sub; },
+          positional() { return sub; },
+        };
+        try { cmd.builder(sub); } catch (_) { /* 选项收集失败不影响帮助输出 */ }
+        console.log(`Usage: jsql ${first} [options]`);
+        if (cmd.desc) console.log(`  ${cmd.desc}`);
+        if (opts.length) {
+          console.log('');
+          console.log('Options:');
+          for (const o of opts) {
+            const alias = Array.isArray(o.cfg.alias) && o.cfg.alias.length ? `, -${o.cfg.alias[0]}` : '';
+            const desc = o.cfg.description || '';
+            console.log(`  --${o.name}${alias}  ${desc}`);
+          }
+        }
+        console.log('');
+        console.log('Note: optional dependency @vexify-org/yaggs is not installed; full argument parsing is unavailable.');
+        return;
+      }
+
       // 极简参数解析：--key value / --key=value / --flag，以及位置参数。
       const parsed = { _: [] };
       for (let i = 1; i < args.length; i++) {

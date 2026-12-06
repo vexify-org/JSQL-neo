@@ -8,12 +8,24 @@ const path = require('path');
 const fs = require('fs');
 const { createMysqlServer } = require('../lib/mysql_server');
 
+const USAGE = [
+  'Usage: node bin/jsql-server [--config <config.json>]',
+  '',
+  'Options:',
+  '  --config <path>   Path to JSON config (port, host, dataDir, auth, ...).',
+  '  --help, -h        Show this help message.',
+  '',
+  'Config keys: port (default 3306), host (default 127.0.0.1), dataDir,',
+  '  noAuth, maxConnections, idleTimeout, handshakeTimeout, auth, safety.',
+].join('\n');
+
 function parseArgs(argv) {
   const args = { _: [] };
   for (let i = 0; i < argv.length; i++) {
     const a = argv[i];
     if (a === '--config') { args.config = argv[++i]; }
     else if (a.startsWith('--config=')) { args.config = a.slice(9); }
+    else if (a === '--help' || a === '-h' || a === 'help') { args.help = true; }
     else args._.push(a);
   }
   return args;
@@ -21,8 +33,20 @@ function parseArgs(argv) {
 
 function loadConfig(configPath) {
   const cfg = { port: 3306, host: '127.0.0.1' };
-  if (configPath && fs.existsSync(configPath)) {
-    Object.assign(cfg, JSON.parse(fs.readFileSync(configPath, 'utf8')));
+  if (!configPath) return cfg;
+  if (!fs.existsSync(configPath)) {
+    throw new Error(`config file not found: ${configPath} (check --config path; omit --config to use defaults)`);
+  }
+  let raw;
+  try {
+    raw = fs.readFileSync(configPath, 'utf8');
+  } catch (e) {
+    throw new Error(`cannot read config ${configPath}: ${e.message}`);
+  }
+  try {
+    Object.assign(cfg, JSON.parse(raw));
+  } catch (e) {
+    throw new Error(`invalid JSON in config ${configPath}: ${e.message} (fix the syntax in that file, or drop --config to use defaults)`);
   }
   return cfg;
 }
@@ -44,7 +68,18 @@ function buildAuth(cfg) {
 
 async function main() {
   const args = parseArgs(process.argv.slice(2));
-  const cfg = loadConfig(args.config);
+  if (args.help) {
+    console.log(USAGE);
+    return;
+  }
+  let cfg;
+  try {
+    cfg = loadConfig(args.config);
+  } catch (e) {
+    console.error(`[jsql-server] ${e.message}`);
+    process.exit(1);
+    return;
+  }
   const auth = buildAuth(cfg);
   const options = {
     port: cfg.port || 3306,
