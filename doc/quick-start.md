@@ -47,17 +47,21 @@ npx jsql-neo ui --port 8080
 
 然后打开 http://localhost:8080
 
+> 只监听回环地址时，浏览器同源页面可直接查询；对外暴露请加 `--auth-token <token>`，API 将要求 Bearer 认证。
+
 ## 多协议服务器
 
 一个端口，同时服务 MySQL / PostgreSQL / MongoDB / Redis 客户端：
 
 ```bash
-npx jsql-neo serve --port 3306
+npx jsql-neo serve --port 3306 --no-auth
 # MySQL 客户端: mysql -h 127.0.0.1 -P 3306
 # PostgreSQL 客户端: psql -h 127.0.0.1 -p 3306
 # MongoDB 客户端: mongosh mongodb://127.0.0.1:3306
 # Redis 客户端: redis-cli -p 3306
 ```
+
+> `--no-auth` 仅用于本地开发；默认情况下服务器拒绝所有客户端连接，生产环境请先配置认证再对外暴露。
 
 ## 浏览器 / WASM 模式
 
