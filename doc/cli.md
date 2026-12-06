@@ -173,7 +173,7 @@ jsql version
 
 | 选项 | 说明 |
 |---|---|
-| `--port, -p` | 端口号（`serve` / `ui` / `redis` / `tui` 可用） |
+| `--port, -p` | 端口号（`serve` / `ui` / `redis` 可用） |
 | `--host` | 监听地址（默认 127.0.0.1） |
 | `--data-dir, -d` | 数据目录 |
 | `--no-auth` | 允许无认证连接（仅本地开发） |

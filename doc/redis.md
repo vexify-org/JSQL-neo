@@ -22,7 +22,7 @@ JSQL-NEO 内置完整的 Redis RESP2 协议兼容层，支持主流 Redis 客户
 
 ```js
 const Redis = require('ioredis');
-const redis = new Redis({ host: '127.0.0.1', port: 5432 });
+const redis = new Redis({ host: '127.0.0.1', port: 6379 });
 
 await redis.set('k', 'v');
 await redis.hset('h', 'field', 'value');
@@ -121,8 +121,8 @@ ZINCRBY key increment member
 **示例 — 排行榜：**
 
 ```bash
-redis-cli -p 5432 ZADD leaderboard 100 alice 90 bob 110 carol
-redis-cli -p 5432 ZREVRANGE leaderboard 0 2 WITHSCORES
+redis-cli -p 6379 ZADD leaderboard 100 alice 90 bob 110 carol
+redis-cli -p 6379 ZREVRANGE leaderboard 0 2 WITHSCORES
 # 1) "carol" 2) "110" 3) "alice" 4) "100" 5) "bob" 6) "90"
 ```
 

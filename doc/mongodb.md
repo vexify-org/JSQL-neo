@@ -15,7 +15,7 @@ jsql-neo 原生支持 MongoDB Wire Protocol，可直接使用 MongoDB 官方客�
 
 ```js
 const { MongoClient } = require('mongodb');
-const client = new MongoClient('mongodb://127.0.0.1:5432/app');
+const client = new MongoClient('mongodb://127.0.0.1:27017/app');
 await client.connect();
 const users = client.db('app').collection('users');
 await users.insertOne({ name: 'Alice', age: 30 });
