@@ -407,8 +407,13 @@ const cli = (yaggs || require('./yaggs-fallback').buildYaggsFallback(_pkg))({
     sub.option('data-dir', { type: 'string', description: 'Data directory (default :memory:)' });
     sub.option('json', { type: 'boolean', description: 'Output as JSON' });
   }, async (argv) => {
-    // #188：回退解析器不做类型强转，数值选项在这里归一
-    const N = Number(argv.n) || 10000;
+    // #188：回退解析器不做类型强转，数值选项在这里归一。
+    // 显式传 0 是合法行数（空库基准），不能用 `|| 10000` 把 0 当缺省值回退。
+    let N = 10000;
+    if (argv.n !== undefined && argv.n !== null) {
+      const parsedN = Number(argv.n);
+      if (Number.isFinite(parsedN)) N = Math.max(0, Math.floor(parsedN));
+    }
     const dataDir = argv['data-dir'] || ':memory:';
     try {
       const db = new Database(dataDir === ':memory:' ? ':memory:' : path.join(dataDir, 'bench.json'), { autoSave: false });
