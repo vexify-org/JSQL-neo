@@ -2,9 +2,10 @@
 
 > 适用于 **v6.10.3**。
 >
-> 安全提示：`executeSQL` 安全模式（默认开启）只允许**单条**语句，并拒绝无 WHERE 的
-> `DROP` / `TRUNCATE` / `DELETE` / `UPDATE`（含 `WITH ... DELETE`）。需要写入时传
-> `{ allowWrites: true }`，或 `{ safety: false }` 关闭安全检查。协议服务器已默认放行写入。
+> 安全提示：`executeSQL` 安全模式（默认开启）只允许**单条**语句，并拒绝
+> `DROP TABLE` / `DROP INDEX`，以及无 WHERE 的
+> `TRUNCATE` / `DELETE` / `UPDATE`（含 `WITH ... DELETE`）。需要写入时传
+> `{ allowWrites: true }`（仅放行写入/DDL），或 `{ safety: false }` 关闭全部安全检查。协议服务器已默认放行写入。
 
 ## DDL
 
