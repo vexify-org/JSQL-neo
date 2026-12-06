@@ -43,6 +43,12 @@ declare namespace JSQLNeo {
   export interface FindOptions {
     limit?: number;
     offset?: number;
+    /** 排序字段（或字段名数组），方向由 `order` 给出 */
+    orderBy?: string | string[];
+    /** 配合 `orderBy`：'asc' | 'desc' */
+    order?: 'asc' | 'desc';
+    /** nedb 风格排序：{ 字段: 1 | -1 } */
+    sort?: Record<string, 1 | -1>;
   }
 
   export interface JSQLOptions {
@@ -104,6 +110,23 @@ declare namespace JSQLNeo {
     updateByIds(table: string, entries: Array<[number | string, Record<string, unknown>]>): Promise<unknown>;
     removeById(table: string, id: number | string): Promise<unknown>;
     removeByIds(table: string, ids: Array<number | string>): Promise<unknown>;
+    /** 按过滤条件批量更新，返回更新行数 */
+    update(table: string, filter: Record<string, unknown>, updates: Record<string, unknown>): Promise<number>;
+    /** 按过滤条件批量删除，返回 { ok, count } */
+    removeWhere(table: string, filter: Record<string, unknown>): Promise<{ ok: boolean; count: number }>;
+    /** 清空整表，返回删除行数 */
+    truncate(table: string): Promise<number>;
+    /** 重命名表 */
+    renameTable(oldName: string, newName: string): Promise<boolean>;
+    /** 表级概览统计 */
+    stats(): Promise<{ tables: number; totalRows: number; tableStats: Record<string, unknown>; engine: string }>;
+    /** 事务入口别名（等价 beginTransaction） */
+    begin(): Promise<unknown>;
+    /** 保存点（仅 Database 引擎真正支持；wasm/native 调用会抛 ER_NOT_SUPPORTED） */
+    savepoint(name: string): void;
+    rollbackTo(name: string): void;
+    releaseSavepoint(name: string): void;
+    listSavepoints(): string[];
     hasTable(name: string): Promise<boolean>;
     getTables(): Promise<string[]>;
     getTableSchema(name: string): Promise<Schema | null>;
