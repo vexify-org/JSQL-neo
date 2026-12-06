@@ -143,6 +143,7 @@ jsql import data.csv --table users --db ./data/app.json
 | `--db` | 目标数据库文件（默认 `./db.json`） |
 | `--table` | CSV 导入的目标表（必需） |
 | `--strict` | 导入遇错即中止 |
+| `--overwrite` | 已存在的同名表先替换再导入，而不是报 `Table already exists`（JSON / CSV 导入均生效） |
 | `--json` | 输出机器可读结果 |
 
 > CSV 导入要求目标表已存在。表不存在时，先用 SQL 建表，或在 CSV 同目录放
