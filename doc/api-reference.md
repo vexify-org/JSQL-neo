@@ -14,7 +14,7 @@ const mem = new Database(':memory:');
 const disk = new Database('./data/app', { mode: 'disk' });
 
 // 混合模式（LRU + 异步刷盘）
-const hybrid = new Database('./data', { mode: 'hybrid', autoSave: true, autoSaveInterval: 3000 });
+const hybrid = new Database('./data', { mode: 'hybrid', flushInterval: 3000 });
 
 // 旧版单文件 JSON 模式（每次写入即 append 到 .wal，fsync 按窗口合并，save()/close() 只做检查点）
 const legacy = new Database('./data/db.json');
@@ -39,7 +39,7 @@ interface DatabaseOptions {
   walSyncInterval?: number;                         // WAL fsync 合并窗口 ms，默认 20；0 = 每条都 fsync
   isolationLevel?: 'READ_COMMITTED' | 'REPEATABLE_READ'; // 默认 READ_COMMITTED
   slowQueryThreshold?: number;                      // 慢查询阈值 ms，默认 100，<0 禁用
-  fileLock?: boolean;                               // 文件锁，默认 false
+  fileLock?: boolean;                               // 文件锁，默认 true（文件/目录模式开启，内存模式关闭）
 }
 ```
 
@@ -251,8 +251,8 @@ await db.xqlClear();
 ## 兼容层（jsql 1.0.0）
 
 ```js
-const { compatV1 } = require('jsql-neo/compat/v1');
-const db = compatV1('./data/app');   // 包装 Database
+const compat = require('jsql-neo/compat/v1');
+const db = new compat.Database('./data/app');   // 包装 Database
 ```
 
 `V1Database` 把 `createTable` / `dropTable` 变为同步、镜像 `db.<table>` 访问器；`import` 可从行推断 schema 并恢复自增主键，`export` 返回深拷贝。v6 的 `Table` / `Query` 本就同步且签名与 1.0.0 一致，因此兼容层只补齐建表/删表与表访问器。
