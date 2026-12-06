@@ -100,9 +100,9 @@ declare namespace JSQLNeo {
     findByIds(table: string, ids: Array<number | string>): Promise<Row[] | null>;
     find(table: string, filter?: Record<string, unknown>, opts?: FindOptions): Promise<Row[]>;
     count(table: string): Promise<number>;
-    updateById(table: string, id: number | string, data: Record<string, unknown>): Promise<unknown>;
+    updateById(table: string, id: number | string, data: Record<string, unknown>): Promise<WriteResult>;
     updateByIds(table: string, entries: Array<[number | string, Record<string, unknown>]>): Promise<unknown>;
-    removeById(table: string, id: number | string): Promise<unknown>;
+    removeById(table: string, id: number | string): Promise<WriteResult>;
     removeByIds(table: string, ids: Array<number | string>): Promise<unknown>;
     hasTable(name: string): Promise<boolean>;
     getTables(): Promise<string[]>;
@@ -245,6 +245,13 @@ declare namespace JSQLNeo {
     affectedRows: number;
     rows: unknown[];
     fields?: unknown[];
+  }
+
+  /** 单行写操作（updateById / removeById）的结果对象，形状与纯 JS / WASM 引擎一致。 */
+  export interface WriteResult {
+    ok: boolean;
+    count?: number;
+    error?: string;
   }
 
   export class Connection {
