@@ -324,11 +324,22 @@ const cli = (yaggs || require('./yaggs-fallback').buildYaggsFallback(_pkg))({
       process.exit(1);
     };
     const mysqlOnly = argv['mysql-only'] === true;
+    // #T1 冷启动：默认保持拒绝所有连接的安全默认，但必须在启动日志里把
+    // 「需要 --no-auth 才能连」讲清楚，否则新手照文档连库只会拿到 1045 且不知如何脱困。
+    const serveAuthHint = () => {
+      if (options.noAuth) {
+        console.log('  [no-auth] 允许无认证连接（仅本地开发使用）');
+      } else {
+        console.log('  注意：未开启认证，当前默认拒绝所有客户端连接。');
+        console.log('  本地开发请加 --no-auth 免认证连接；生产环境请先配置认证再对外暴露。');
+      }
+    };
     if (mysqlOnly) {
       const { createMysqlServer } = require('../lib/mysql_server');
       const srv = createMysqlServer(options);
       srv.listen();
       console.log(`jsql-neo MySQL server on ${options.host}:${options.port}${options.dataDir ? ' (data: ' + options.dataDir + ')' : ' (in-memory)'}`);
+      serveAuthHint();
       // #489：常驻分支同样要优雅关闭，与多协议 serve 路径一致。
       const shutdown = () => srv.close(() => process.exit(0));
       process.once('SIGINT', shutdown);
@@ -339,6 +350,7 @@ const cli = (yaggs || require('./yaggs-fallback').buildYaggsFallback(_pkg))({
       srv.listen(() => {
         console.log(`jsql-neo multi-protocol server on ${options.host}:${options.port}${options.dataDir ? ' (data: ' + options.dataDir + ')' : ' (in-memory)'}`);
         console.log('  MySQL / PostgreSQL / MongoDB / Redis — one port, shared data');
+        serveAuthHint();
       });
       const shutdown = () => srv.close(() => process.exit(0));
       process.once('SIGINT', shutdown);
@@ -452,6 +464,17 @@ const cli = (yaggs || require('./yaggs-fallback').buildYaggsFallback(_pkg))({
       const port = await ui.start();
       const host = argv.host || ui.host;
       console.log(`JSQL-NEO web UI on http://${host}:${port} (data: ${ui.dataDir})${ui.authToken ? ' [auth]' : ''}`);
+      // #T1 冷启动：未配 token 且只监听回环地址时，浏览器同源页面可直接查询；
+      // 日志里讲清楚这一点，避免新手打开页面看到空白侧栏却不知需要 token。
+      if (!ui.authToken && !ui.noAuth) {
+        const loopback = ['127.0.0.1', 'localhost', '::1'].includes(String(host).toLowerCase());
+        if (loopback) {
+          console.log('  未配置 --auth-token：当前仅监听回环地址，浏览器同源页面可直接查询。');
+          console.log('  对外暴露请加 --auth-token <token>，API 将要求 Bearer 认证。');
+        } else {
+          console.log('  注意：未配置 --auth-token，当前监听非回环地址；请尽快加 --auth-token <token>。');
+        }
+      }
       // #489：优雅关闭 web UI（含其缓存的引擎实例）。
       const shutdown = () => { ui.stop(); process.exit(0); };
       process.once('SIGINT', shutdown);
