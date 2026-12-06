@@ -239,7 +239,13 @@ const cli = (yaggs || require('./yaggs-fallback').buildYaggsFallback(_pkg))({
     const fail = (e) => { console.error(`Error: ${e.message}`); process.exitCode = 1; };
     try {
       if (!table || !outFile) throw new Error('Usage: jsql export <table> <file.json|csv> [--db <path>]');
-      const db = new Database(argv.db || './db.json', { autoSave: false });
+      // 显式传入的 --db 路径不存在时，要报「库文件未找到」并带路径，
+      // 不能落到导出层的 "Table does not exist"，把用户引向查表而不是查 --db。
+      const dbPath = argv.db || './db.json';
+      if (argv.db && !fs.existsSync(dbPath)) {
+        throw new Error(`database file not found: ${dbPath} (check --db path)`);
+      }
+      const db = new Database(dbPath, { autoSave: false });
       await db.loadDatabase ? db.loadDatabase() : null;
       let bytes;
       try {
