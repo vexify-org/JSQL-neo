@@ -294,6 +294,7 @@ declare namespace JSQLNeo {
   export interface SQLOptions {
     allowComments?: boolean;
     safety?: boolean;
+    allowWrites?: boolean;
     maxStatements?: number;
     allowStacked?: boolean;
     session?: Record<string, unknown>;
