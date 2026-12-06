@@ -134,8 +134,7 @@ Pass `--mysql-only` to serve the MySQL wire protocol alone.
 ### Browser / WASM
 
 ```js
-import init, { JSQL } from 'jsql-neo/wasm/browser.mjs';
-await init();
+import { JSQL } from 'jsql-neo/wasm/browser.mjs';
 const db = new JSQL();
 // same API as the Node.js native client
 ```

@@ -32,7 +32,7 @@ const { Database, executeSQL } = require('jsql-neo');
 |---|---|---|
 | 内存 | `new Database(':memory:')` | 测试、缓存 |
 | 磁盘 | `new Database('./data/app', { mode: 'disk' })` | 生产持久化 |
-| 混合 | `new Database('./data', { mode: 'hybrid', autoSave: true, autoSaveInterval: 3000 })` | 平衡性能与持久化 |
+| 混合 | `new Database('./data', { mode: 'hybrid', flushInterval: 3000 })` | 平衡性能与持久化 |
 
 单文件模式 `new Database('./data/db.json')` 默认**每一步写入都落盘**：变更发生时立刻往
 `db.json.wal` 追加一条记录并 `write()` 到内核，`kill -9` 不丢已提交数据；`fsync` 按
