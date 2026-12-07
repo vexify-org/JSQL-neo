@@ -4,8 +4,13 @@ const fs = require('fs');
 // @vexify-org/yaggs 是可选依赖：缺失时（离线安装/私有源不可达/lockfile 漂移）
 // 用内置 shim 兜底，保证 --help/--version 及核心命令仍能启动（#24）。
 let yaggs;
-try { yaggs = require('@vexify-org/yaggs'); }
-catch (e) { yaggs = null; }
+// JSQL_NO_YAGGS=1 强制走内置 shim，便于在已安装可选依赖的环境下验证降级路径（#676）。
+if (!process.env.JSQL_NO_YAGGS) {
+  try { yaggs = require('@vexify-org/yaggs'); }
+  catch (e) { yaggs = null; }
+} else {
+  yaggs = null;
+}
 const { ModuleManager } = require('../lib/mod');
 const Database = require('../lib/database');
 const migrate = require('../lib/migrate');
@@ -38,9 +43,16 @@ const manager = new ModuleManager();
 // 返回归一后的整数端口；未传参时返回 null（走各命令默认端口）。
 function parseListenPort(raw, flag) {
   if (raw === undefined || raw === null || raw === '') return null;
-  const n = Number(raw);
+  let display = raw;
+  // yaggs 会把 number 类型选项里的非法字符串强制转成 NaN，原始输入因此丢失；
+  // 回查 argv 以在报错里还原用户实际传入的值（#680）。
+  if (typeof raw === 'number' && Number.isNaN(raw)) {
+    const i = RAW_ARGV.findIndex((a) => a === `--${flag}` || a === '-p');
+    if (i >= 0 && RAW_ARGV[i + 1] !== undefined) display = RAW_ARGV[i + 1];
+  }
+  const n = Number(display);
   if (!Number.isInteger(n) || n < 0 || n > 65535) {
-    throw new Error(`--${flag} 取值非法：'${raw}' 不是 0–65535 之间的整数端口。请传一个空闲的 TCP 端口号（传 0 表示由系统临时分配）。`);
+    throw new Error(`--${flag} 取值非法：'${display}' 不是 0–65535 之间的整数端口。请传一个空闲的 TCP 端口号（传 0 表示由系统临时分配）。`);
   }
   return n;
 }
@@ -449,17 +461,24 @@ const cli = (yaggs || require('./yaggs-fallback').buildYaggsFallback(_pkg))({
     console.log('Timed out 已超时 — run `jsql star` again · 请重跑');
   })
   .command('bench', 'Insert + query benchmark against a data directory', (sub) => {
-    sub.option('n', { type: 'number', description: 'Number of rows (default 10000)' });
+    sub.option('n', { type: 'number', description: 'Number of rows (alias of --rows, default 10000)' });
+    sub.option('rows', { type: 'number', description: 'Number of rows to insert (default 10000)' });
+    sub.option('iterations', { type: 'number', description: 'Number of query rounds (default 100)' });
     sub.option('data-dir', { type: 'string', description: 'Data directory (default :memory:)' });
     sub.option('json', { type: 'boolean', description: 'Output as JSON' });
   }, async (argv) => {
     // #188：回退解析器不做类型强转，数值选项在这里归一。
     // 显式传 0 是合法行数（空库基准），不能用 `|| 10000` 把 0 当缺省值回退。
-    let N = 10000;
-    if (argv.n !== undefined && argv.n !== null) {
-      const parsedN = Number(argv.n);
-      if (Number.isFinite(parsedN)) N = Math.max(0, Math.floor(parsedN));
-    }
+    // audit11 E/01：--rows 控制插入行数、--iterations 控制查询轮数；
+    // --n 是 --rows 的兼容别名，两者都未传时才回落默认 10000 行 / 100 轮。
+    const pickCount = (primary, fallback, def) => {
+      const raw = primary !== undefined && primary !== null ? primary : fallback;
+      if (raw === undefined || raw === null) return def;
+      const parsed = Number(raw);
+      return Number.isFinite(parsed) ? Math.max(0, Math.floor(parsed)) : def;
+    };
+    const N = pickCount(argv.rows, argv.n, 10000);
+    const I = pickCount(argv.iterations, undefined, 100);
     const dataDir = argv['data-dir'] || ':memory:';
     try {
       const db = new Database(dataDir === ':memory:' ? ':memory:' : path.join(dataDir, 'bench.json'), { autoSave: false });
@@ -471,12 +490,12 @@ const cli = (yaggs || require('./yaggs-fallback').buildYaggsFallback(_pkg))({
       const insertMs = Date.now() - t0;
       t0 = Date.now();
       let hits = 0;
-      for (let i = 0; i < 100; i++) hits += (await db.find('bench', { score: { $gt: 500 } }, { limit: 10 })).length;
+      for (let i = 0; i < I; i++) hits += (await db.find('bench', { score: { $gt: 500 } }, { limit: 10 })).length;
       const queryMs = Date.now() - t0;
       const total = await db.count('bench');
-      const out = { ok: true, rows: N, inserted: total, insertMs, insertPerSec: Math.round(N / (insertMs / 1000)), queryMs, queryCount: 100 };
+      const out = { ok: true, rows: N, inserted: total, insertMs, insertPerSec: Math.round(N / (insertMs / 1000)), queryMs, queryCount: I };
       if (argv.json) console.log(JSON.stringify(out));
-      else console.log(`Inserted ${total} rows in ${insertMs}ms (${out.insertPerSec}/s), 100 queries in ${queryMs}ms`);
+      else console.log(`Inserted ${total} rows in ${insertMs}ms (${out.insertPerSec}/s), ${I} queries in ${queryMs}ms`);
     } catch (e) { console.error(`Error: ${e.message}`); process.exitCode = 1; }
   })
   .command('ui', 'Serve the built-in web management console', (sub) => {

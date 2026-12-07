@@ -6,6 +6,17 @@ SemVer applies: versions 0.x/3.x-beta are pre-1.0; from 4.0.0 onward the public 
 
 ## [Unreleased]
 
+## [6.10.4] — 2026-12-06
+
+### Fixed
+
+- **audit9 批次（64 条缺陷，PR #636–#648）**：MySQL wire 协议（未知 COM 错误码、EXPLAIN 结果集下发）、PostgreSQL wire（RFQ 收尾、COPY CRLF 剥离、只读账号拦截）、MongoDB（`$all` 数组算子、`hello` 回传真实 connectionId、负数 skip/limit 拒绝、`_id` 不可变改写拒绝）、Redis（内联空引号参数、SET/MSET 集合键守卫、MULTI/EXEC 事务队列、SCAN、微秒日期精度）、崩溃恢复（WAL checkpoint、`ROLLBACK TO SAVEPOINT` 不再重开复活行）、事务守卫、唯一索引存量查重、数组/object 列类型校验、`$unwind` includeArrayIndex 等。
+- **audit10 批次（G1–G9，PR #650–#714）**：文档示例修正、allowWrites 阀门、插件异步安装去重与回滚、`addIndex` 未知列/存量查重、分组窗口聚合按源行求值、CTAS/JSON arrow 运算、row-lock 子句、参数绑定与 upsert 主键、端口校验、WAL 恢复可见性、NativeJSQL updateById/removeById 返回值、PG 限定名路由与 DCL 错误码、备份/导出已提交视图、复合唯一往返、软删除口径对齐等。
+
+### Changed
+
+- 版本号 6.10.3 → 6.10.4；同步更新 index.js / README.md / package.json / 文档版本标注。
+
 ## [6.10.3] — 2026-12-03
 
 ### Changed

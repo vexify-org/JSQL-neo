@@ -291,23 +291,26 @@ function mongoCall(srv, doc) {
       const mgr = new ModuleManager(cfg);
       mgr.add(modFile);
       mgr.enable('hookmod');
-      const db = new Database(':memory:');
+      // modules:false 关闭引擎构造时的自动插件加载（~/.config/jsql/mod.config 与
+      // ~/.jsql/plugins/ 依赖 HOME，CI 干净环境下并不存在），只验证本用例显式
+      // applyTo 的插件挂载/卸载，避免断言依赖测试机安装过哪些插件。
+      const db = new Database(':memory:', { modules: false });
       mgr.applyTo(db);
-      assert.deepStrictEqual(db._plugins.map(p => p.name), ['logger', 'hookmod']); // 内置 logger 插件常驻
+      assert.deepStrictEqual(db._plugins.map(p => p.name), ['hookmod']);
       assert.strictEqual((db._hooks.beforeInsert || []).length, 1);
 
       mgr.disable('hookmod');
-      assert.deepStrictEqual(db._plugins.map(p => p.name), ['logger']);
+      assert.deepStrictEqual(db._plugins.map(p => p.name), []);
       assert.strictEqual((db._hooks.beforeInsert || []).length, 0);
 
       // remove() 路径：重新加载配置后应用到第二个引擎，移除时同步卸载
       const mgr2 = new ModuleManager(cfg);
       mgr2.enable('hookmod');
-      const db2 = new Database(':memory:');
+      const db2 = new Database(':memory:', { modules: false });
       mgr2.applyTo(db2);
-      assert.strictEqual(db2._plugins.length, 2); // 内置 logger + hookmod
+      assert.strictEqual(db2._plugins.length, 1); // hookmod
       mgr2.remove('hookmod');
-      assert.deepStrictEqual(db2._plugins.map(p => p.name), ['logger']);
+      assert.deepStrictEqual(db2._plugins.map(p => p.name), []);
       await db.close();
       await db2.close();
     } finally {
