@@ -43,9 +43,16 @@ const manager = new ModuleManager();
 // 返回归一后的整数端口；未传参时返回 null（走各命令默认端口）。
 function parseListenPort(raw, flag) {
   if (raw === undefined || raw === null || raw === '') return null;
-  const n = Number(raw);
+  let display = raw;
+  // yaggs 会把 number 类型选项里的非法字符串强制转成 NaN，原始输入因此丢失；
+  // 回查 argv 以在报错里还原用户实际传入的值（#680）。
+  if (typeof raw === 'number' && Number.isNaN(raw)) {
+    const i = RAW_ARGV.findIndex((a) => a === `--${flag}` || a === '-p');
+    if (i >= 0 && RAW_ARGV[i + 1] !== undefined) display = RAW_ARGV[i + 1];
+  }
+  const n = Number(display);
   if (!Number.isInteger(n) || n < 0 || n > 65535) {
-    throw new Error(`--${flag} 取值非法：'${raw}' 不是 0–65535 之间的整数端口。请传一个空闲的 TCP 端口号（传 0 表示由系统临时分配）。`);
+    throw new Error(`--${flag} 取值非法：'${display}' 不是 0–65535 之间的整数端口。请传一个空闲的 TCP 端口号（传 0 表示由系统临时分配）。`);
   }
   return n;
 }
