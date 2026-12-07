@@ -17,7 +17,13 @@ const fs = require('fs');
 const os = require('os');
 const path = require('path');
 
-const native = require('../native/jsql-neo-native.node');
+const nativePath = path.join(__dirname, '..', 'native', 'jsql-neo-native.node');
+if (!fs.existsSync(nativePath)) {
+    console.log('[SKIP] native 二进制未构建（' + nativePath + '）— 跳过 native 多实例测试');
+    process.exit(0);
+}
+
+const native = require(nativePath);
 const { JSQL } = require('../lib/native_client.js');
 
 let pass = 0, fail = 0, skip = 0;

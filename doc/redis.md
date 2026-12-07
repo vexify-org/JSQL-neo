@@ -1,6 +1,6 @@
 # Redis 协议支持
 
-> 对应版本 **v6.10.3**。
+> 对应版本 **v6.10.4**。
 
 JSQL-NEO 内置完整的 Redis RESP2 协议兼容层，支持主流 Redis 客户端直连，数据与其他协议（MySQL / PostgreSQL / MongoDB）共享同一个引擎实例。
 
