@@ -1,6 +1,6 @@
 # XQL 语言参考
 
-> 对应版本 **v6.10.4**。
+> 对应版本 **v6.10.5**。
 
 XQL（eXtend Query Language）是随 JSQL-neo 仓库 vendored 的进程内查询小工具（`lib/xql`），用来直接查询内存中的「对象数组」。它不是 JSQL-neo 自带 SQL 引擎的方言，语法与语义也不与其兼容；没有持久化、事务、网络协议或写操作。
 

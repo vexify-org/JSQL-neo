@@ -1,6 +1,6 @@
 # 变更日志
 
-> 当前版本：**6.10.4**（2026-12-06）
+> 当前版本：**6.10.5**（2026-12-07）
 >
 > 本页按版本倒序汇总**关键 / 重要变更**（安全修复、数据损坏修复、新功能、破坏性变更）。
 > 逐条完整记录见根目录 [CHANGELOG.md](../CHANGELOG.md)。
@@ -8,6 +8,21 @@
 ## [Unreleased]
 
 > 尚未发布：本页仅在发版时由根目录 CHANGELOG.md 同步生成。
+
+## 6.10.5 — 2026-12-07
+
+### Added
+- 普通二级索引同时维护有序 B-Tree，`ORDER BY` + 索引走有序扫描；范围谓词下推 B-Tree，keyset 分页走索引范围（#715 #716，PR #725）。
+- WASM 引擎接受 `CREATE INDEX` / `DROP INDEX`（会话内登记，UNIQUE 明确拒绝）（#717，PR #725）。
+
+### Changed
+- 深分页只物化目标区间（10 万行 `OFFSET 90000`：80ms → 31.5ms）；WASM 行还原计划缓存约提升 20%。
+- bindings（WASM/NATIVE）对象 API 与纯 JS 对齐（audit12 A 组，PR #730）。
+- 版本 6.10.4 → 6.10.5，同步更新文档标注。
+
+### Fixed
+- audit12 批次（PR #726–#734）：线协议应答精度与外键错误码、持久化/迁移残留与版本护栏、软删唯一键与触发器回滚、日期 epoch 比较 / `INSERT SET` / DISTINCT CI 折叠、PG `EXCLUDED` 与 JSON 参数、断线孤儿事务、`COLLATE bin` 与 Mongo `_id` schema 隔离。
+- 变异覆盖测试补强（PR #724）。
 
 ## 6.10.4 — 2026-12-06
 
