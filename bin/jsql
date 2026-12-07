@@ -38,6 +38,16 @@ function printModules(list) {
 
 const manager = new ModuleManager();
 
+// 与服务端 getEngine 同一套目录判定：--db 路径已存在且为目录时按 hybrid
+// 目录模式打开；否则按旧版单文件库打开。避免把目录路径当文件 read 抛裸 EISDIR。
+function openDatabase(dbPath) {
+  let stat = null;
+  try { stat = fs.statSync(dbPath); } catch (e) { /* 路径尚未创建：走旧文件模式 */ }
+  return stat && stat.isDirectory()
+    ? new Database(dbPath, { mode: 'hybrid', autoSave: false })
+    : new Database(dbPath, { autoSave: false });
+}
+
 // #680/#683：监听前统一校验 --port。非数字端口会被 Node 当成 Unix 域套接字路径，
 // 在 cwd 留下同名套接字文件且错误被吞掉；这里在参数校验阶段就拒绝非法取值。
 // 返回归一后的整数端口；未传参时返回 null（走各命令默认端口）。
@@ -282,7 +292,7 @@ const cli = (yaggs || require('./yaggs-fallback').buildYaggsFallback(_pkg))({
       if (argv.db && !fs.existsSync(dbPath)) {
         throw new Error(`database file not found: ${dbPath} (check --db path)`);
       }
-      const db = new Database(dbPath, { autoSave: false });
+      const db = openDatabase(dbPath);
       await db.loadDatabase ? db.loadDatabase() : null;
       let bytes;
       try {
@@ -306,7 +316,7 @@ const cli = (yaggs || require('./yaggs-fallback').buildYaggsFallback(_pkg))({
     const fail = (e) => { console.error(`Error: ${e.message}`); process.exitCode = 1; };
     try {
       if (!file) throw new Error('Usage: jsql import <file.sql|.json|.csv> [--db <path>] [--table <name>]');
-      const db = new Database(argv.db || './db.json', { autoSave: false });
+      const db = openDatabase(argv.db || './db.json');
       await db.loadDatabase ? db.loadDatabase() : null;
       const ext = path.extname(file).toLowerCase();
       let result;

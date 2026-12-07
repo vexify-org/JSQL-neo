@@ -93,7 +93,9 @@ async function t(name, fn) {
     assert.strictEqual(db._getCurrentVersion(), 1);
     const tables = await db.getTables();
     assert.ok(tables.includes('m1'), `应包含迁移表 m1，实际 ${JSON.stringify(tables)}`);
-    assert.ok(tables.includes('__meta__'), `应包含 __meta__，实际 ${JSON.stringify(tables)}`);
+    // __meta__ 是内部迁移记账表，不进入用户侧 getTables()；内部注册表仍须存在。
+    assert.ok(!tables.includes('__meta__'), `getTables 不应泄漏 __meta__，实际 ${JSON.stringify(tables)}`);
+    assert.ok(db._tables['__meta__'], '内部注册表仍应登记 __meta__');
     await db.close();
   });
 
