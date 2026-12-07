@@ -35,6 +35,9 @@ const cliEnv = () => ({
   ...process.env,
   JSQL_NO_STAR_NAG: '1',
   JSQL_OFFLINE: '1',
+  // #676 只验证降级 shim 路径：CI 里 @vexify-org/yaggs 可能已安装，
+  // 真实 yaggs 的帮助输出格式不同，会误伤这组断言。
+  JSQL_NO_YAGGS: '1',
 });
 
 function runCli(args, opts = {}) {

@@ -4,8 +4,13 @@ const fs = require('fs');
 // @vexify-org/yaggs 是可选依赖：缺失时（离线安装/私有源不可达/lockfile 漂移）
 // 用内置 shim 兜底，保证 --help/--version 及核心命令仍能启动（#24）。
 let yaggs;
-try { yaggs = require('@vexify-org/yaggs'); }
-catch (e) { yaggs = null; }
+// JSQL_NO_YAGGS=1 强制走内置 shim，便于在已安装可选依赖的环境下验证降级路径（#676）。
+if (!process.env.JSQL_NO_YAGGS) {
+  try { yaggs = require('@vexify-org/yaggs'); }
+  catch (e) { yaggs = null; }
+} else {
+  yaggs = null;
+}
 const { ModuleManager } = require('../lib/mod');
 const Database = require('../lib/database');
 const migrate = require('../lib/migrate');
