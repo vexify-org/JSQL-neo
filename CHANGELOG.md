@@ -6,6 +6,31 @@ SemVer applies: versions 0.x/3.x-beta are pre-1.0; from 4.0.0 onward the public 
 
 ## [Unreleased]
 
+## [6.10.5] — 2026-12-07
+
+### Added
+
+- 普通二级索引在哈希 Map 之外同时维护有序 B-Tree；`ORDER BY` 单列且该列有索引时沿索引顺序直通，不再对全量行排序（#716，PR #725）。
+- 范围谓词 `>` / `>=` / `<` / `<=` / `BETWEEN` 下推存储层 B-Tree，keyset 分页（`WHERE v > last ORDER BY v LIMIT k`）走索引范围扫描（#715，PR #725）。
+- memory（WASM）引擎接受 `CREATE INDEX` / `DROP INDEX`（会话内登记索引定义；`CREATE UNIQUE INDEX` 明确拒绝，避免误以为唯一约束生效）（#717，PR #725）。
+
+### Changed
+
+- `ORDER BY ... LIMIT k OFFSET n` 在索引直通路径只物化目标区间：10 万行 `OFFSET 90000` 由 80ms 降至 31.5ms，keyset 分页 3–8ms（PR #725）。
+- WASM 行还原按 schema 对象缓存还原计划（WeakMap），10 万行全表投影约提升 20%（#719 部分改善，PR #725）。
+- bindings（WASM / NATIVE）对象 API 与纯 JS 对齐：约束拒绝、钩子触发、写回、行形状与顶层逻辑算子（audit12 A/01、A/02、A/04、A/05、A/07，PR #730）。
+- 迁移/导入导出：往返保留二级索引、复合唯一组与软删除状态，识别备份信封，CSV 分块导出，发布包裁剪（audit12 E/01–E/05，PR #728）；overwrite 保留目标演进列与索引（E/07，PR #731）。
+- 版本号 6.10.4 → 6.10.5；同步更新 index.js / README.md / package.json / 文档版本标注。
+
+### Fixed
+
+- 线协议：MySQL / PostgreSQL / MongoDB 应答精度、外键错误码 1451/1452、PG 错误码归一（audit12 C/02、C/04、D/04、D/06、D/08，PR #726）；PG `EXCLUDED` 路由、ACL SQLSTATE、重复形状、JSON 参数（B/04、D/01–D/03、D/07，PR #732）。
+- 持久化与迁移：失败残留回滚、迁移版本懒加载、`.lock` 幻影库过滤、`__meta__` 内省泄漏、目录模式 CLI 导入导出（A/03、B/02、B/03、B/08、E/06，PR #727）。
+- 表语义：软删除行释放唯一键可复用、`purge` 彻底清除、JSON 列 SQL 写入归一、`event:'delete'` 触发器挂到 `beforeRemove`、AFTER 触发器抛错回滚（B/01、B/05、B/06、B/07、C/05，PR #729）。
+- SQL 语义：TIMESTAMP 与日期字符串按 epoch 对齐比较、`INSERT ... SET`、`SELECT DISTINCT` / `UNION` 按默认 CI 折叠去重（C/03、C/07、C/08，PR #731）；显式 `COLLATE ... bin` 列大小写敏感、Mongo `_id` 不进入 SQL schema（C/09、D/05，PR #734）。
+- 服务端事务：断线孤儿事务回收、磁盘回退引擎事务状态同步、临时引擎逐出（F/03、A/06、F/01、F/02，PR #733）。
+- 测试：补强变异覆盖——列存快路径、日期边界、SQL 分页（PR #724）。
+
 ## [6.10.4] — 2026-12-06
 
 ### Fixed
