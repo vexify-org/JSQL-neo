@@ -461,17 +461,24 @@ const cli = (yaggs || require('./yaggs-fallback').buildYaggsFallback(_pkg))({
     console.log('Timed out 已超时 — run `jsql star` again · 请重跑');
   })
   .command('bench', 'Insert + query benchmark against a data directory', (sub) => {
-    sub.option('n', { type: 'number', description: 'Number of rows (default 10000)' });
+    sub.option('n', { type: 'number', description: 'Number of rows (alias of --rows, default 10000)' });
+    sub.option('rows', { type: 'number', description: 'Number of rows to insert (default 10000)' });
+    sub.option('iterations', { type: 'number', description: 'Number of query rounds (default 100)' });
     sub.option('data-dir', { type: 'string', description: 'Data directory (default :memory:)' });
     sub.option('json', { type: 'boolean', description: 'Output as JSON' });
   }, async (argv) => {
     // #188：回退解析器不做类型强转，数值选项在这里归一。
     // 显式传 0 是合法行数（空库基准），不能用 `|| 10000` 把 0 当缺省值回退。
-    let N = 10000;
-    if (argv.n !== undefined && argv.n !== null) {
-      const parsedN = Number(argv.n);
-      if (Number.isFinite(parsedN)) N = Math.max(0, Math.floor(parsedN));
-    }
+    // audit11 E/01：--rows 控制插入行数、--iterations 控制查询轮数；
+    // --n 是 --rows 的兼容别名，两者都未传时才回落默认 10000 行 / 100 轮。
+    const pickCount = (primary, fallback, def) => {
+      const raw = primary !== undefined && primary !== null ? primary : fallback;
+      if (raw === undefined || raw === null) return def;
+      const parsed = Number(raw);
+      return Number.isFinite(parsed) ? Math.max(0, Math.floor(parsed)) : def;
+    };
+    const N = pickCount(argv.rows, argv.n, 10000);
+    const I = pickCount(argv.iterations, undefined, 100);
     const dataDir = argv['data-dir'] || ':memory:';
     try {
       const db = new Database(dataDir === ':memory:' ? ':memory:' : path.join(dataDir, 'bench.json'), { autoSave: false });
@@ -483,12 +490,12 @@ const cli = (yaggs || require('./yaggs-fallback').buildYaggsFallback(_pkg))({
       const insertMs = Date.now() - t0;
       t0 = Date.now();
       let hits = 0;
-      for (let i = 0; i < 100; i++) hits += (await db.find('bench', { score: { $gt: 500 } }, { limit: 10 })).length;
+      for (let i = 0; i < I; i++) hits += (await db.find('bench', { score: { $gt: 500 } }, { limit: 10 })).length;
       const queryMs = Date.now() - t0;
       const total = await db.count('bench');
-      const out = { ok: true, rows: N, inserted: total, insertMs, insertPerSec: Math.round(N / (insertMs / 1000)), queryMs, queryCount: 100 };
+      const out = { ok: true, rows: N, inserted: total, insertMs, insertPerSec: Math.round(N / (insertMs / 1000)), queryMs, queryCount: I };
       if (argv.json) console.log(JSON.stringify(out));
-      else console.log(`Inserted ${total} rows in ${insertMs}ms (${out.insertPerSec}/s), 100 queries in ${queryMs}ms`);
+      else console.log(`Inserted ${total} rows in ${insertMs}ms (${out.insertPerSec}/s), ${I} queries in ${queryMs}ms`);
     } catch (e) { console.error(`Error: ${e.message}`); process.exitCode = 1; }
   })
   .command('ui', 'Serve the built-in web management console', (sub) => {
