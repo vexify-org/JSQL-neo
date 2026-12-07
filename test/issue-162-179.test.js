@@ -167,9 +167,10 @@ async function mongoCase() {
   });
   const engine = await mongo._getEngine('test');
   const schema = engine.getTableSchema('users');
-  ok('#178 auto collection schema', schema && Object.keys(schema).length === 3, schema);
-  const r = await executeSQL(engine, 'SELECT * FROM users ORDER BY _id', { safety: false });
-  ok('#178 SELECT * on mongo collection', JSON.stringify(r.rows) === JSON.stringify([[1, 'a', 20], [2, 'b', 30]]), r.rows);
+  // audit12 D/05：`_id` 是 Mongo 保留主键，不登记为 SQL 业务列；schema 只含业务字段。
+  ok('#178 auto collection schema', schema && Object.keys(schema).length === 2 && !('_id' in schema), schema);
+  const r = await executeSQL(engine, 'SELECT * FROM users ORDER BY age', { safety: false });
+  ok('#178 SELECT * on mongo collection', JSON.stringify(r.rows) === JSON.stringify([['a', 20], ['b', 30]]), r.rows);
 }
 
 function bigintCase() {
