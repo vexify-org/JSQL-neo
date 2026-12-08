@@ -3,7 +3,7 @@
 > **One engine to rule them all** — a Rust-powered embedded database that speaks your language:
 > MySQL, PostgreSQL, MongoDB, Redis, SQL, TypeScript, **and the browser**.
 
-> **v6.10.5** — stable release · [github.com/vexify-org/JSQL-neo](https://github.com/vexify-org/JSQL-neo) · [jsql.vexify.top](https://jsql.vexify.top)
+> **v6.11.1-beta.0** — beta release · [github.com/vexify-org/JSQL-neo](https://github.com/vexify-org/JSQL-neo) · [jsql.vexify.top](https://jsql.vexify.top)
 
 ![Engines](https://img.shields.io/badge/engines-Native%20%7C%20WASM%20%7C%20Pure%20JS-7ee787)
 ![MySQL](https://img.shields.io/badge/protocol-MySQL%20compatible-1f6feb)
@@ -165,6 +165,29 @@ const { NativeJSQL } = require('jsql-neo');
 const db = new NativeJSQL();          // :memory: — persist by passing a path
 await db.start();
 ```
+
+#### Columnar bulk insert (beta)
+
+`insertColumns(table, columns)` hands typed arrays straight to Rust — no JSON, no row
+objects. Strings use `{ offsets: Uint32Array, data: Uint8Array }`:
+
+```javascript
+await db.insertColumns('users', {
+  age: new Int32Array([30, 25, 41]),
+  score: new Float64Array([1.5, 2.25, 3.75]),
+  name: {
+    offsets: new Uint32Array([0, 5, 8, 10]),
+    data: Buffer.from('AliceBob张三'),
+  },
+});
+```
+
+Columns can also be views into a `vmemex` shared-memory pool (`open()` / `alloc()`),
+in which case the data is never copied on either side of the boundary. Supported
+types: `i8`/`u8`/`i16`/`u16`/`i32`/`u32`/`f32`/`f64`/`i64` TypedArrays. Buffers are
+borrowed for the duration of the call. `beforeInsert` / `afterInsert` hooks are not
+invoked on this path in the beta. Older native binaries without `jsqlInsertColumns`
+fall back to `insertMany` automatically.
 
 ### Storage modes
 
