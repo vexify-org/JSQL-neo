@@ -5,7 +5,7 @@
  *   #679 TUI 批处理模式任一 SQL 失败必须以非 0 退出
  *   #681 bin/jsql-server --help / 缺失配置 / 损坏配置 给出可操作提示
  *
- * 服务类用例一律 child_process 子进程 + 随机端口（41xxx / 45xxx 段），
+ * 服务类用例一律 child_process 子进程 + 由内核分配的空闲端口，
  * 跑完杀进程、删临时目录；不依赖 @vexify-org/yaggs（降级 shim 路径）。
  */
 const assert = require('assert');
@@ -29,7 +29,20 @@ const SERVER_BIN = path.join(ROOT, 'bin', 'jsql-server');
 
 const mkdir = () => fs.mkdtempSync(path.join(os.tmpdir(), 'a10-pr07-'));
 const rmdir = (d) => { try { fs.rmSync(d, { recursive: true, force: true }); } catch { /* 忽略 */ } };
-const randPort = (base) => base + Math.floor(Math.random() * 90);
+
+// 让内核分配一个当前空闲的端口。固定 41xxx/45xxx 段在并行 CI 上会被其它进程占用，
+// 曾导致 EADDRINUSE 偶发失败（#677）。
+function freePort() {
+  return new Promise((resolve, reject) => {
+    const srv = net.createServer();
+    srv.unref();
+    srv.once('error', reject);
+    srv.listen(0, '127.0.0.1', () => {
+      const { port } = srv.address();
+      srv.close(() => resolve(port));
+    });
+  });
+}
 
 const cliEnv = () => ({
   ...process.env,
@@ -115,7 +128,7 @@ function httpGet(url) {
   // ---------- #677：Web UI GET /health 返回 200 + 明确存活 JSON ----------
   await t('#677 Web UI /health 探活 200 且 body 含 ok/status 存活信息', async () => {
     const dir = mkdir();
-    const port = randPort(41100);
+    const port = await freePort();
     const child = spawn(process.execPath, [BIN, 'ui', '--port', String(port), '--data-dir', dir], {
       env: cliEnv(),
       stdio: ['ignore', 'pipe', 'pipe'],
@@ -211,7 +224,7 @@ function httpGet(url) {
 
   await t('#681 jsql-server 合法配置在随机端口启动（回归配置加载主路径）', async () => {
     const dir = mkdir();
-    const port = randPort(45100);
+    const port = await freePort();
     const cfg = path.join(dir, 'server.json');
     fs.writeFileSync(cfg, JSON.stringify({ port, host: '127.0.0.1', noAuth: true }));
     const child = spawn(process.execPath, [SERVER_BIN, '--config', cfg], {
