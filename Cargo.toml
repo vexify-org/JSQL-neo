@@ -1,0 +1,24 @@
+[package]
+name = "memex"
+version = "0.1.0"
+edition = "2021"
+description = "Zero-copy memory exchange between JS and Rust, and across processes via mmap"
+license = "MIT"
+
+[lib]
+crate-type = ["cdylib"]
+
+[dependencies]
+napi = { version = "2", features = ["napi6"] }
+napi-derive = "2"
+memmap2 = "0.9"
+fs2 = "0.4"
+
+[build-dependencies]
+napi-build = "2"
+
+[profile.release]
+opt-level = 3
+lto = "fat"
+codegen-units = 1
+strip = "symbols"

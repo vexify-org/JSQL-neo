@@ -1,0 +1,31 @@
+{
+  "name": "memex",
+  "version": "0.1.0",
+  "description": "Zero-copy memory exchange between JavaScript and Rust, and across processes via mmap",
+  "main": "index.js",
+  "types": "index.d.ts",
+  "type": "commonjs",
+  "files": [
+    "index.js",
+    "index.d.ts",
+    "memex.*.node",
+    "README.md",
+    "LICENSE"
+  ],
+  "scripts": {
+    "build": "node scripts/build.js",
+    "test": "node --test",
+    "bench": "node bench/bench.js"
+  },
+  "keywords": [
+    "zero-copy",
+    "shared-memory",
+    "mmap",
+    "napi",
+    "columnar"
+  ],
+  "license": "MIT",
+  "engines": {
+    "node": ">=18"
+  }
+}
