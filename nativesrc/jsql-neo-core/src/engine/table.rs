@@ -687,6 +687,77 @@ impl Table {
         Ok(ids)
     }
 
+    /// 二进制批量插入的扁平版本：字段值已按 `field_names × row_count` 连续存放。
+    /// 常见路径（字段顺序与表一致）直接消费扁平数组，避免每行一次 Vec 分配。
+    pub fn add_flat_vec_fv(&mut self, field_names: &[String], flat: &mut Vec<FieldValue>, n_fields: usize)
+        -> Result<Vec<u64>, String>
+    {
+        if n_fields == 0 || flat.is_empty() { return Ok(Vec::new()); }
+        let row_count = flat.len() / n_fields;
+        let now = now_millis();
+        let mut ids = Vec::with_capacity(row_count);
+        self.pk_index.reserve(row_count);
+        self.rows.reserve(row_count);
+        self.values.reserve(flat.len());
+
+        let pk_auto_key = self.pk_field.as_deref().and_then(|pk| {
+            self.schema.get(pk).and_then(|fs| {
+                if fs.auto_increment { Some(pk.to_string()) } else { None }
+            })
+        });
+
+        let fast = field_names.len() == self.field_order.len()
+            && field_names.iter().zip(&self.field_order).all(|(a, b)| a == b);
+        if fast {
+            let pk_idx = pk_auto_key.as_ref()
+                .and_then(|pk| self.field_index.get(pk.as_str()).copied());
+            for r in 0..row_count {
+                let base = r * n_fields;
+                let auto_id = self.next_id;
+                self.next_id += 1;
+                let mut id = auto_id;
+                if let Some(pi) = pk_idx {
+                    if pi < n_fields {
+                        match flat[base + pi] {
+                            FieldValue::Null => flat[base + pi] = u64_field(auto_id),
+                            FieldValue::Int(e) if e > 0 => {
+                                id = e as u64;
+                                self.next_id = self.next_id.max(id + 1);
+                            }
+                            _ => {}
+                        }
+                    }
+                }
+                if self.pk_index.contains_key(&id) {
+                    return Err(self.dup_pk_error(id));
+                }
+                let values_start = self.values.len();
+                for j in 0..n_fields {
+                    self.values.push(std::mem::take(&mut flat[base + j]));
+                }
+                let idx = self.rows.len();
+                self.pk_index.insert(id, idx);
+                self.rows.push(RowStore {
+                    id, values_start, num_values: self.field_order.len(), created_at: now, updated_at: now,
+                });
+                ids.push(id);
+            }
+            return Ok(ids);
+        }
+
+        // 字段顺序不一致（少见）：重组成逐行 Vec 后走通用路径。
+        let mut batch: Vec<Vec<FieldValue>> = Vec::with_capacity(row_count);
+        for r in 0..row_count {
+            let base = r * n_fields;
+            let mut row = Vec::with_capacity(n_fields);
+            for j in 0..n_fields {
+                row.push(std::mem::take(&mut flat[base + j]));
+            }
+            batch.push(row);
+        }
+        self.add_rows_vec_fv(field_names, batch)
+    }
+
     pub fn row_matches(&self, r: &RowStore, filter: &HashMap<String, serde_json::Value>) -> bool {
         let conds = self.parse_filter(filter);
         matches_filter(self.get_row_values(r), &conds)

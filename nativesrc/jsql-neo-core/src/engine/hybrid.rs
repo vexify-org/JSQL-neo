@@ -313,13 +313,12 @@ impl HybridEngine {
             Ok(fv)
         };
 
-        let mut row_batch: Vec<Vec<crate::engine::FieldValue>> = Vec::with_capacity(row_count);
+        // 扁平存放：整批只分配一次，避免 100 万行时 100 万个内层 Vec 分配。
+        let mut flat: Vec<crate::engine::FieldValue> = Vec::with_capacity(row_count * n_fields);
         for _ in 0..row_count {
-            let mut row = Vec::with_capacity(n_fields);
-            for _ in 0..n_fields { row.push(parse_fv(&mut off)?); }
-            row_batch.push(row);
+            for _ in 0..n_fields { flat.push(parse_fv(&mut off)?); }
         }
-        let ids = t.add_rows_vec_fv(&field_names, row_batch)?;
+        let ids = t.add_flat_vec_fv(&field_names, &mut flat, n_fields)?;
         drop(mem);
         self.mark_dirty(table);
         Ok(ids)
