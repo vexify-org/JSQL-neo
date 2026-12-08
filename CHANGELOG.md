@@ -6,6 +6,8 @@ SemVer applies: versions 0.x/3.x-beta are pre-1.0; from 4.0.0 onward the public 
 
 ## [Unreleased]
 
+## [6.11.1-beta.1] — 2026-12-08
+
 ### Fixed
 
 - WASM 引擎逐条插入带 UNIQUE 列 / 显式主键的表时，每行都调用一次 `jsql_find` 做全表扫描，20,000 行耗时 2.2s（10 倍行数 20 倍耗时）。现改为按需构建的内存唯一键索引，命中时再用引擎复核一次；同场景降到 133ms，增长恢复线性。
