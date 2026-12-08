@@ -117,7 +117,7 @@ async function t(name, fn) {
     assert.strictEqual(out, pkg.version, 'CLI 版本输出应等于 package.json version');
 
     const doc = fs.readFileSync(path.join(ROOT, 'doc', 'cli.md'), 'utf8');
-    const m = doc.match(/jsql version\s*\n#\s*([0-9.]+)/);
+    const m = doc.match(/jsql version\s*\n#\s*([0-9A-Za-z.\-+]+)/);
     assert.ok(m, 'cli.md 应含 jsql version 样例');
     assert.strictEqual(m[1], pkg.version, '文档样例版本应与 package.json 一致');
   });

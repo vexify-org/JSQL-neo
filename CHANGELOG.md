@@ -6,6 +6,17 @@ SemVer applies: versions 0.x/3.x-beta are pre-1.0; from 4.0.0 onward the public 
 
 ## [Unreleased]
 
+## [6.11.1-beta.0] — 2026-12-08
+
+### Added
+
+- `NativeJSQL#insertColumns(table, columns)` 列式零拷贝插入：数值列直接传 TypedArray，字符串列传 `{ offsets, data }`，缓冲区以零拷贝方式交给 Rust 解码，不再经过 JSON 或行对象编码。原生二进制过旧或显式传 `{ fallback: true }` 时自动回退为行式批量插入。
+- 可选依赖 `vmemex@^0.1.0`：`vmemex` 共享内存池中的列缓冲区可直接作为 `insertColumns` 入参。1M 行 × 3 列实测 588ms（1.70M rows/s），同数据 `insertMany` 为 631ms。
+
+### Changed
+
+- 版本号 6.10.5 → 6.11.1-beta.0。
+
 ## [6.10.5] — 2026-12-07
 
 ### Added

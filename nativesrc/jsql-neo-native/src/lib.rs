@@ -1,6 +1,6 @@
 use std::cell::RefCell;
 use std::collections::HashMap;
-use jsql_neo_core::engine::{Engine, HybridEngine, FieldValue, RowStore};
+use jsql_neo_core::engine::{ColumnInput, ColumnKind, Engine, FieldValue, HybridEngine, RowStore};
 use jsql_neo_core::types::{FieldSchema, TableDefinition, schema_order_preserving};
 use napi_derive::napi;
 use napi::JsBuffer;
@@ -272,6 +272,93 @@ fn do_insert_buf(eng: &mut HybridEngine, table: &str, buf_val: napi::JsBufferVal
     let res = eng.insert_buf(table, buf)
         .map(|ids| serde_json::to_string(&ids).unwrap_or_else(|_| "[]".to_string()));
     safe_json_result(res)
+}
+
+/// 列式批量插入。`spec_json` 形如：
+/// {"rows":N,"cols":[{"name":"id","kind":"i32","buf":0},
+///                    {"name":"name","kind":"str","buf":1,"blob":2}]}
+/// `data` 里的每个 Buffer 都是 JS 侧 TypedArray / vmemex 分配区的零拷贝视图。
+fn do_insert_columns(
+    eng: &mut HybridEngine,
+    table: &str,
+    spec_json: &str,
+    data: Vec<napi::JsBufferValue>,
+) -> String {
+    let spec: serde_json::Value = match serde_json::from_str(spec_json) {
+        Ok(v) => v,
+        Err(e) => return format!(r#"{{"error":"invalid spec: {}"}}"#, e),
+    };
+    let row_count = match spec.get("rows").and_then(|v| v.as_u64()) {
+        Some(n) => n as usize,
+        None => return r#"{"error":"spec.rows is required"}"#.to_string(),
+    };
+    let cols_json = match spec.get("cols").and_then(|v| v.as_array()) {
+        Some(a) => a,
+        None => return r#"{"error":"spec.cols is required"}"#.to_string(),
+    };
+
+    let mut col_refs: Vec<ColumnInput<'_>> = Vec::with_capacity(cols_json.len());
+    for (i, c) in cols_json.iter().enumerate() {
+        let name = match c.get("name").and_then(|v| v.as_str()) {
+            Some(n) => n,
+            None => return format!(r#"{{"error":"col[{}] missing name"}}"#, i),
+        };
+        let kind_str = match c.get("kind").and_then(|v| v.as_str()) {
+            Some(k) => k,
+            None => return format!(r#"{{"error":"col[{}] missing kind"}}"#, i),
+        };
+        let kind = match ColumnKind::parse(kind_str) {
+            Some(k) => k,
+            None => return format!(r#"{{"error":"col[{}] unknown kind '{}'"}}"#, i, kind_str),
+        };
+        let bi = match c.get("buf").and_then(|v| v.as_u64()) {
+            Some(b) => b as usize,
+            None => return format!(r#"{{"error":"col[{}] missing buf index"}}"#, i),
+        };
+        let blob = match c.get("blob").and_then(|v| v.as_u64()) {
+            Some(b) => match data.get(b as usize) {
+                Some(v) => Some(v.as_ref()),
+                None => return format!(r#"{{"error":"col[{}] blob index out of range"}}"#, i),
+            },
+            None => None,
+        };
+        let values = match data.get(bi) {
+            Some(v) => v.as_ref(),
+            None => return format!(r#"{{"error":"col[{}] buf index out of range"}}"#, i),
+        };
+        col_refs.push(ColumnInput {
+            name,
+            kind,
+            values,
+            blob,
+        });
+    }
+
+    safe_json_result(
+        eng.insert_columns(table, &col_refs, row_count)
+            .map(|ids| serde_json::to_string(&ids).unwrap_or_else(|_| "[]".to_string())),
+    )
+}
+
+#[napi]
+pub fn jsql_insert_columns(table: String, spec_json: String, data: Vec<JsBuffer>) -> String {
+    let bufs = to_buffers(data);
+    with_engine_mut(|eng| do_insert_columns(eng, &table, &spec_json, bufs))
+}
+
+#[napi]
+pub fn jsql_insert_columns_h(
+    handle: u32,
+    table: String,
+    spec_json: String,
+    data: Vec<JsBuffer>,
+) -> String {
+    let bufs = to_buffers(data);
+    with_engine_handle_mut(handle, |eng| do_insert_columns(eng, &table, &spec_json, bufs))
+}
+
+fn to_buffers(data: Vec<JsBuffer>) -> Vec<napi::JsBufferValue> {
+    data.into_iter().filter_map(|b| b.into_value().ok()).collect()
 }
 
 #[napi]

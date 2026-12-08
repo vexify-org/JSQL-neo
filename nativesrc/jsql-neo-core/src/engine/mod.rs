@@ -5,7 +5,7 @@ pub mod hybrid;
 
 pub use memory::MemoryEngine;
 #[cfg(not(feature = "wasm"))]
-pub use hybrid::HybridEngine;
+pub use hybrid::{ColumnInput, ColumnKind, HybridEngine};
 pub use table::{Table, RowStore, FieldValue, default_value};
 
 pub fn validate_table_name(name: &str) -> Result<(), String> {

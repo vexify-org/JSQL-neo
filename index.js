@@ -1,5 +1,5 @@
 /**
- * JSQL-NEO v6.10.5 — Rust-Powered Embedded Database (WASM + HTTP)
+ * JSQL-NEO v6.11.1-beta.0 — Rust-Powered Embedded Database (WASM + HTTP)
  *
  * @example
  * const jsql = require('jsql-neo');

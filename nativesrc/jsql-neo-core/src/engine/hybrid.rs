@@ -9,7 +9,7 @@ use std::collections::{HashMap, HashSet};
 use std::fs;
 use std::path::{Path, PathBuf};
 
-use crate::engine::{validate_table_name, Engine, MemoryEngine, Table};
+use crate::engine::{validate_table_name, Engine, FieldValue, MemoryEngine, Table};
 use crate::types::{FieldSchema, TableDefinition};
 use serde::{Deserialize, Serialize};
 
@@ -27,6 +27,101 @@ pub struct HybridEngine {
     dirty: RefCell<HashSet<String>>,
     last_access: RefCell<HashMap<String, u64>>,
 }
+
+/// 列式插入的单个列：values 指向零拷贝的宿主内存（vmemex / TypedArray）。
+/// `Str` 的 values 是 `(row_count + 1)` 个小端 u32 偏移，blob 是拼接后的 UTF-8。
+#[derive(Clone, Copy)]
+pub struct ColumnInput<'a> {
+    pub name: &'a str,
+    pub kind: ColumnKind,
+    pub values: &'a [u8],
+    pub blob: Option<&'a [u8]>,
+}
+
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub enum ColumnKind {
+    I8,
+    U8,
+    I16,
+    U16,
+    I32,
+    U32,
+    F32,
+    F64,
+    I64,
+    Bool,
+    Str,
+}
+
+impl ColumnKind {
+    pub fn parse(s: &str) -> Option<Self> {
+        Some(match s {
+            "i8" => ColumnKind::I8,
+            "u8" => ColumnKind::U8,
+            "i16" => ColumnKind::I16,
+            "u16" => ColumnKind::U16,
+            "i32" => ColumnKind::I32,
+            "u32" => ColumnKind::U32,
+            "f32" => ColumnKind::F32,
+            "f64" => ColumnKind::F64,
+            "i64" => ColumnKind::I64,
+            "bool" => ColumnKind::Bool,
+            "str" => ColumnKind::Str,
+            _ => return None,
+        })
+    }
+}
+
+fn read_cell(c: &ColumnInput<'_>, r: usize) -> Result<FieldValue, String> {
+    let v = c.values;
+    let fv = match c.kind {
+        ColumnKind::I8 => FieldValue::Int(v[r] as i8 as i64),
+        ColumnKind::U8 => FieldValue::Int(v[r] as i64),
+        ColumnKind::Bool => FieldValue::Bool(v[r] != 0),
+        ColumnKind::I16 => {
+            let o = r * 2;
+            FieldValue::Int(i16::from_le_bytes([v[o], v[o + 1]]) as i64)
+        }
+        ColumnKind::U16 => {
+            let o = r * 2;
+            FieldValue::Int(u16::from_le_bytes([v[o], v[o + 1]]) as i64)
+        }
+        ColumnKind::I32 => {
+            let o = r * 4;
+            FieldValue::Int(i32::from_le_bytes([v[o], v[o + 1], v[o + 2], v[o + 3]]) as i64)
+        }
+        ColumnKind::U32 => {
+            let o = r * 4;
+            FieldValue::Int(u32::from_le_bytes([v[o], v[o + 1], v[o + 2], v[o + 3]]) as i64)
+        }
+        ColumnKind::F32 => {
+            let o = r * 4;
+            FieldValue::Float(f32::from_le_bytes([v[o], v[o + 1], v[o + 2], v[o + 3]]) as f64)
+        }
+        ColumnKind::F64 => {
+            let o = r * 8;
+            FieldValue::Float(f64::from_le_bytes([
+                v[o], v[o + 1], v[o + 2], v[o + 3], v[o + 4], v[o + 5], v[o + 6], v[o + 7],
+            ]))
+        }
+        ColumnKind::I64 => {
+            let o = r * 8;
+            FieldValue::Int(i64::from_le_bytes([
+                v[o], v[o + 1], v[o + 2], v[o + 3], v[o + 4], v[o + 5], v[o + 6], v[o + 7],
+            ]))
+        }
+        ColumnKind::Str => {
+            let o = r * 4;
+            let a = u32::from_le_bytes([v[o], v[o + 1], v[o + 2], v[o + 3]]) as usize;
+            let b = u32::from_le_bytes([v[o + 4], v[o + 5], v[o + 6], v[o + 7]]) as usize;
+            let blob = c.blob.ok_or_else(|| "str column requires a blob buffer".to_string())?;
+            let s = std::str::from_utf8(&blob[a..b]).map_err(|_| "bad utf8 in string column")?;
+            FieldValue::String(s.to_string())
+        }
+    };
+    Ok(fv)
+}
+
 
 fn now_millis() -> u64 {
     std::time::SystemTime::now()
@@ -319,6 +414,83 @@ impl HybridEngine {
             for _ in 0..n_fields { flat.push(parse_fv(&mut off)?); }
         }
         let ids = t.add_flat_vec_fv(&field_names, &mut flat, n_fields)?;
+        drop(mem);
+        self.mark_dirty(table);
+        Ok(ids)
+    }
+
+    /// 列式批量插入：列数据直接来自 JS 的 TypedArray / vmemex 外部分配区，
+    /// 不做 JSON 编码。逐行展开成扁平 FieldValue 后复用 add_flat_vec_fv。
+    pub fn insert_columns(
+        &self,
+        table: &str,
+        cols: &[ColumnInput<'_>],
+        row_count: usize,
+    ) -> Result<Vec<u64>, String> {
+        if cols.is_empty() {
+            return Err("empty columns".to_string());
+        }
+        if row_count == 0 {
+            return Ok(Vec::new());
+        }
+        if row_count > (usize::MAX / 8) / cols.len() {
+            return Err("row count too large".to_string());
+        }
+        self.ensure_table(table);
+        let mut mem = self.mem.borrow_mut();
+        let t = mem
+            .tables
+            .get_mut(table)
+            .ok_or_else(|| format!("table '{}' not found", table))?;
+
+        for c in cols {
+            if c.name.is_empty() {
+                return Err("column name must not be empty".to_string());
+            }
+            let need = match c.kind {
+                ColumnKind::I8 | ColumnKind::U8 | ColumnKind::Bool => row_count,
+                ColumnKind::I16 | ColumnKind::U16 => row_count * 2,
+                ColumnKind::I32 | ColumnKind::U32 | ColumnKind::F32 => row_count * 4,
+                ColumnKind::F64 | ColumnKind::I64 => row_count * 8,
+                ColumnKind::Str => (row_count + 1) * 4,
+            };
+            if c.values.len() < need {
+                return Err(format!(
+                    "column '{}' truncated: need {} bytes, got {}",
+                    c.name,
+                    need,
+                    c.values.len()
+                ));
+            }
+            if c.kind == ColumnKind::Str {
+                let blob = c
+                    .blob
+                    .ok_or_else(|| format!("column '{}' requires a blob buffer", c.name))?;
+                let mut prev = 0usize;
+                for i in 0..=row_count {
+                    let o = i * 4;
+                    let cur = u32::from_le_bytes([
+                        c.values[o],
+                        c.values[o + 1],
+                        c.values[o + 2],
+                        c.values[o + 3],
+                    ]) as usize;
+                    if cur < prev || cur > blob.len() {
+                        return Err(format!("column '{}' has invalid offsets", c.name));
+                    }
+                    prev = cur;
+                }
+            }
+        }
+
+        let names: Vec<String> = cols.iter().map(|c| c.name.to_string()).collect();
+        let mut flat: Vec<FieldValue> = Vec::with_capacity(row_count * cols.len());
+        for r in 0..row_count {
+            for c in cols {
+                flat.push(read_cell(c, r)?);
+            }
+        }
+        let ids = t.add_flat_vec_fv(&names, &mut flat, cols.len())?;
         drop(mem);
         self.mark_dirty(table);
         Ok(ids)
