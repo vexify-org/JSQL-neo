@@ -99,10 +99,15 @@ chore: release vX.Y.Z
 
 CI runs the test suite on Linux, macOS, and Windows across Node 18/20/22/24. For tagged releases it builds native modules for Linux x64 (glibc and musl), macOS x64/arm64, and Windows x64/arm64.
 
-### Release tags
+### Release channels
 
-- Stable: `vX.Y.Z` → publishes to npm `latest` and creates a normal GitHub release.
-- Pre-release: `vX.Y.Z-fix.xxx` (e.g. `v6.10.2-fix.1`) → publishes to npm `fix`, creates a GitHub **pre-release**, and never moves `latest`. `package.json` must match the tag exactly.
+Two npm channels are maintained in parallel — never let either go stale:
+
+- `latest`: stable line, kept on the `release/6.10` branch. Bug fixes are cherry-picked there, `package.json` is bumped to `6.10.x`, and the `v6.10.x` tag publishes to npm `latest`.
+- `beta`: next line, developed on `main`. Tags look like `v6.11.x-beta.N`; `beta` in the tag routes the publish to npm `beta` and never moves `latest`.
+- `fix` tags (`vX.Y.Z-fix.N`) publish to npm `fix` and create GitHub pre-releases.
+
+`package.json` must match the tag exactly, and every release needs a matching CHANGELOG section — `npm run check:release` enforces this before publish.
 
 ## License
 
