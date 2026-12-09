@@ -6,7 +6,7 @@ SemVer applies: versions 0.x/3.x-beta are pre-1.0; from 4.0.0 onward the public 
 
 ## [Unreleased]
 
-## [6.11.1-beta.1] — 2026-12-08
+## [6.11.0-beta.1] — 2026-12-08
 
 ### Fixed
 
