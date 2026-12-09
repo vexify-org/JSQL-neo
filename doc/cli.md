@@ -167,7 +167,7 @@ jsql plugin info <name>
 
 ```bash
 jsql version
-# 6.10.4
+# 6.10.7
 ```
 
 ## 通用选项
