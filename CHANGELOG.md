@@ -6,6 +6,13 @@ SemVer applies: versions 0.x/3.x-beta are pre-1.0; from 4.0.0 onward the public 
 
 ## [Unreleased]
 
+## [6.10.7] — 2026-12-09
+
+### Fixed
+
+- WASM 引擎唯一键插入不再逐行全表扫描：按需构建内存键索引，命中时仍用 `jsql_find` 复核，删除/更新/回滚时失效重建。20,000 行 2,210ms → 133ms，2,000 行 26ms → 15ms（回移 main 的 #741）。
+- 版本号 6.10.5 → 6.10.7；同步更新 index.js / README.md / package.json。
+
 ## [6.10.5] — 2026-12-07
 
 ### Added

@@ -14,6 +14,7 @@ on:
         options:
           - latest
           - beta
+          - fix
 
 permissions:
   id-token: write   # npm provenance（OIDC，无需 NPM_TOKEN）
@@ -47,6 +48,8 @@ jobs:
         run: |
           if [ "${{ github.event_name }}" = "workflow_dispatch" ]; then
             echo "tag=${{ inputs.tag }}" >> $GITHUB_OUTPUT
+          elif [[ "${{ github.ref_name }}" == *fix* ]]; then
+            echo "tag=fix" >> $GITHUB_OUTPUT
           elif [[ "${{ github.ref_name }}" == *beta* ]]; then
             echo "tag=beta" >> $GITHUB_OUTPUT
           else
