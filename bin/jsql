@@ -349,12 +349,14 @@ const cli = (yaggs || require('./yaggs-fallback').buildYaggsFallback(_pkg))({
         // #355：导入完成即释放锁，否则连续两条 CLI 命令会互相撞 .lock。
         if (typeof db.close === 'function') await db.close();
       }
+      const errs = result.errors && result.errors.length;
       if (argv.json) {
-        console.log(JSON.stringify({ ok: true, ...result }));
+        console.log(JSON.stringify({ ok: !errs, ...result }));
       } else {
-        const errs = result.errors && result.errors.length;
         console.log(`Imported: ${result.created ? result.created.length + ' table(s), ' : ''}${result.inserted || 0} row(s)` + (errs ? `, ${errs} error(s)` : ''));
       }
+      // 部分语句失败时必须以非 0 退出，否则脚本/CI 会把「有错误」当成导入成功。
+      if (errs) process.exitCode = 1;
     } catch (e) { fail(e); }
   })
   .command('serve', 'Run the multi-protocol server (MySQL / PostgreSQL / MongoDB / Redis on one port)', (sub) => {
