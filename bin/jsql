@@ -67,6 +67,17 @@ function parseListenPort(raw, flag) {
   return n;
 }
 
+// audit14 pr07：扫描原始入参里的旗标，未在本命令声明集合内的选项直接拒绝（退出码 1），
+// 避免拼错的 --noauth / --data-directory 被解析器静默丢弃后按默认参数起服务。
+function rejectUnknownFlags(declared) {
+  const allowed = new Set(declared);
+  for (const a of RAW_ARGV) {
+    if (!/^--?[^=]+/.test(a)) continue;
+    const name = a.startsWith('--') ? a.slice(2).split('=')[0] : a.slice(1);
+    if (!allowed.has(name)) throw new Error(`Unknown option: ${a}`);
+  }
+}
+
 // #683：把底层 listen errno 翻译成面向用户的中文提示，指明 --port 参数与处置建议。
 function formatListenError(err, flag) {
   const code = err && err.code;
@@ -368,7 +379,10 @@ const cli = (yaggs || require('./yaggs-fallback').buildYaggsFallback(_pkg))({
     sub.option('mysql-only', { type: 'boolean', description: 'Serve the MySQL wire protocol only' });
   }, async (argv) => {
     let port;
-    try { port = parseListenPort(argv.port, 'port'); }
+    try {
+      rejectUnknownFlags(['port', 'p', 'host', 'data-dir', 'no-auth', 'log', 'mysql-only', 'help', 'h', 'json']);
+      port = parseListenPort(argv.port, 'port');
+    }
     catch (e) { console.error('Error: ' + e.message); process.exit(1); return; }
     const options = {
       port: port != null ? port : 3306,
@@ -770,7 +784,12 @@ const cli = (yaggs || require('./yaggs-fallback').buildYaggsFallback(_pkg))({
         }
         case 'status': {
           serverControl.status(options).then(
-            (msg) => console.log(msg),
+            (msg) => {
+              console.log(msg);
+              // audit14 pr07：对标 systemctl status，未运行应返回非零退出码，
+              // 编排/CI 才能用 $? 判断存活，而不是去解析文案。
+              if (/not running/.test(msg)) process.exitCode = 1;
+            },
             (err) => fail(err)
           );
           break;
