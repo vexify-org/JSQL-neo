@@ -194,7 +194,7 @@ fall back to `insertMany` automatically.
 | Mode | Usage | Use Case |
 |---|---|---|
 | Memory | `new Database(':memory:')` | Testing, caching |
-| Disk | `new Database('./data/app')` | Production persistence |
+| Disk | `new Database('./data/app', { mode: 'disk' })` | Production persistence |
 | Hybrid | `new Database('./data', { mode: 'hybrid', flushInterval: 3000 })` | Performance + durability |
 
 File mode (`new Database('./data/db.json')`) is **not** an in-memory store that only
