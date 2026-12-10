@@ -483,14 +483,17 @@ const cli = (yaggs || require('./yaggs-fallback').buildYaggsFallback(_pkg))({
     // 显式传 0 是合法行数（空库基准），不能用 `|| 10000` 把 0 当缺省值回退。
     // audit11 E/01：--rows 控制插入行数、--iterations 控制查询轮数；
     // --n 是 --rows 的兼容别名，两者都未传时才回落默认 10000 行 / 100 轮。
-    const pickCount = (primary, fallback, def) => {
-      const raw = primary !== undefined && primary !== null ? primary : fallback;
+    // audit14 C-07：显式传入但不是非负整数时拒绝（不再静默回落默认值），交外层 catch 置非 0 退出。
+    const parseCount = (raw, label, def) => {
       if (raw === undefined || raw === null) return def;
       const parsed = Number(raw);
-      return Number.isFinite(parsed) ? Math.max(0, Math.floor(parsed)) : def;
+      if (!Number.isFinite(parsed) || parsed < 0 || !Number.isInteger(parsed)) {
+        throw new Error(`--${label} 取值非法：'${raw}' 必须是非负整数。`);
+      }
+      return Math.floor(parsed);
     };
-    const N = pickCount(argv.rows, argv.n, 10000);
-    const I = pickCount(argv.iterations, undefined, 100);
+    const N = parseCount(argv.rows !== undefined ? argv.rows : argv.n, 'rows', 10000);
+    const I = parseCount(argv.iterations, 'iterations', 100);
     const dataDir = argv['data-dir'] || ':memory:';
     try {
       const db = new Database(dataDir === ':memory:' ? ':memory:' : path.join(dataDir, 'bench.json'), { autoSave: false });
@@ -784,6 +787,46 @@ const cli = (yaggs || require('./yaggs-fallback').buildYaggsFallback(_pkg))({
       fail(e);
     }
   });
+
+// audit14 C-02：真实 yaggs 解析器对未注册子命令 / 未知长旗标静默放行、退出码恒 0；
+// 分发前回查命令注册表与各命令 builder 声明的旗标，未匹配则报错并以非 0 退出。
+(function rejectUnknownArgs() {
+  const parser = cli.parser;
+  if (!parser || !parser.commands) return; // 降级 shim 自身已做未知命令拦截
+  const known = new Set(Object.keys(parser.commands));
+  const allowedLong = new Set(['help', 'version']);
+  for (const cmd of Object.values(parser.commands)) {
+    const opts = [];
+    const sub = { option(name, cfg) { opts.push([name, cfg]); return sub; }, positional() { return sub; } };
+    try { if (typeof cmd.builder === 'function') cmd.builder(sub); } catch (_) { /* 收集失败不拦截 */ }
+    for (const [name, cfg] of opts) {
+      allowedLong.add(name);
+      const aliases = cfg && cfg.alias;
+      if (Array.isArray(aliases)) aliases.forEach(a => allowedLong.add(a));
+      else if (typeof aliases === 'string') allowedLong.add(aliases);
+    }
+  }
+  let commandSeen = false;
+  for (const a of RAW_ARGV) {
+    if (a === '--') break;
+    if (a.startsWith('--')) {
+      const eq = a.indexOf('=');
+      const name = eq >= 0 ? a.slice(2, eq) : a.slice(2);
+      if (!allowedLong.has(name)) {
+        console.error(`Unknown option: --${name}. Run 'jsql --help' for the list of options.`);
+        process.exit(1);
+      }
+    } else if (a.startsWith('-') && a.length > 1) {
+      // 短旗标交由各命令解析器处理，这里不拦截
+    } else if (!commandSeen) {
+      commandSeen = true;
+      if (!known.has(a)) {
+        console.error(`Unknown command: '${a}'. Run 'jsql --help' for the list of commands.`);
+        process.exit(1);
+      }
+    }
+  }
+})();
 
 cli.run(process.argv.slice(2)).catch(e => {
   console.error(`Error: ${e.message}`);
