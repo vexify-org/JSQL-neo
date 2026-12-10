@@ -80,7 +80,7 @@ const db = new Database('./data/db.json', { walCheckpointOps: 5000 }); // 更少
 const plain = new Database('./data/db.json', { wal: false });         // 旧语义
 ```
 
-恢复数据：`db.restore('./backup.json')` 只把行灌入**已存在**的表，所以要先 `createTable` 建好结构再 restore；内存里的整体导出/导入用 `db.export()` / `db.import(data)`。
+恢复数据：`db.restore('./backup.json')` 按备份逐表灌回行；目标库缺失的表会按备份里持久化的 schema 自动建表（旧备份不带 schema 时按行推断结构），无需预先 `createTable`；内存里的整体导出/导入用 `db.export()` / `db.import(data)`。
 
 ### 表操作
 
