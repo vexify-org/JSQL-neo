@@ -66,7 +66,9 @@ const waitPort = (port, host, timeoutMs = 5000) => new Promise(resolve => {
   });
 
   // ---------- A9-H#1：import() 整表装载走 NOT NULL / 主键唯一 / 唯一 / 范围 / 类型 / CHECK 校验 ----------
-  await t('audit9 A9-H#1 import() 重复主键被拒绝；合法装载通过', async () => {
+  // 整表替换语义：导入行不与表内旧行做合并唯一性校验（旧行先被清空替换）；
+  // 但同一载荷内的重复主键/唯一列仍必须拒绝（替换后表状态自洽）。
+  await t('audit9 A9-H#1 import() 批内重复主键被拒绝；合法装载通过', async () => {
     const db = new Database(':memory:');
     await db.createTable('t', {
       id: { type: 'integer', primaryKey: true },
@@ -76,7 +78,10 @@ const waitPort = (port, host, timeoutMs = 5000) => new Promise(resolve => {
     });
     await db.insert('t', { id: 1, name: 'alice', age: 30, email: 'a@x.com' });
     assert.throws(
-      () => db.import({ t: [{ id: 1, name: 'dup-pk', age: 30, email: 'b@x.com' }] }),
+      () => db.import({ t: [
+        { id: 1, name: 'dup-a', age: 30, email: 'a@x.com' },
+        { id: 1, name: 'dup-b', age: 31, email: 'b@x.com' }
+      ] }),
       /Duplicate entry|ER_DUP_ENTRY|1062/
     );
     // 合法批量装载不应被校验拦截（整表替换语义：装载后只剩导入行）
