@@ -494,6 +494,8 @@ declare namespace JSQLNeo {
     update(query: unknown, update: unknown): Promise<number>;
     remove(query: unknown): Promise<number>;
     loadDatabase(): Promise<void>;
+    compactDatafile(cb?: (err?: Error) => void): Promise<void>;
+    compaction(): Promise<void>;
     persistence: { persistCachedDatabase: (cb?: (err?: Error) => void) => void };
   }
 }
