@@ -345,8 +345,13 @@ const cli = (yaggs || require('./yaggs-fallback').buildYaggsFallback(_pkg))({
         });
       } else if (ext === '.csv') {
         if (!argv.table) throw new Error('CSV import requires --table <name>');
-        const schemaFile = file.replace(/\.csv$/i, '.schema.json');
-        const schema = fs.existsSync(schemaFile) ? JSON.parse(fs.readFileSync(schemaFile, 'utf8')) : null;
+        // 文档/报错口径是 <file>.csv.schema.json；兼容历史上曾读取的 <file>.schema.json。
+        const schemaCandidates = [
+          file.replace(/\.csv$/i, '.csv.schema.json'),
+          file.replace(/\.csv$/i, '.schema.json')
+        ];
+        const schemaFile = schemaCandidates.find(f => fs.existsSync(f)) || null;
+        const schema = schemaFile ? JSON.parse(fs.readFileSync(schemaFile, 'utf8')) : null;
         result = await migrate.importFromCSV(db, argv.table, fs.readFileSync(file, 'utf8'), {
           schema,
           overwrite: !!argv.overwrite,
