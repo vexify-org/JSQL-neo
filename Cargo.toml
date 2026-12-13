@@ -1,0 +1,15 @@
+[package]
+name = "elfvm"
+version = "0.1.0"
+edition = "2021"
+license = "MIT"
+description = "Bytecode VM packed in a real ELF64 container, executed straight from an mmap"
+
+[dependencies]
+memmap2 = "0.9"
+
+[profile.release]
+opt-level = 3
+lto = "fat"
+codegen-units = 1
+strip = "symbols"
