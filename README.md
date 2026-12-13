@@ -5,8 +5,8 @@ Bytecode VM packed in a **real ELF64 container**, executed straight from `mmap` 
 ```
 $ elfvm gen fib.elf && readelf -h fib.elf
 Class:   ELF64        Type: EXEC        Machine: <unknown>: 0xe1f0
-$ elfvm run fib.elf
-= 832040 in 1.35s
+$ elfvm run fib.elf --jit
+= 832040 in 24.76ms
 ```
 
 ## 为什么是 ELF
@@ -45,25 +45,35 @@ $ elfvm run fib.elf
 
 调用约定：实参从调用方栈顶取，进入新帧后落在局部槽 `0..argc`。递归 fib(30) 已验证。
 
+## 执行路径
+
+两条路径共享同一份字节码与调用约定：
+
+- **解释器**（`run`）：逐条分发，所有 pc/栈/槽访问带边界检查。用于不可信输入。
+- **Cranelift JIT**（`run --jit` / `bench`）：按入口与 `CALL` 目标切分函数区域，编译成 Linux 原生机器码。操作数栈落在栈槽里、`sp` 作为 SSA 变量在循环中提升为寄存器，局部槽静态寻址，`CALL` 变成真实 `call` 指令，跨区域 `JMP` 变成尾调用。编译假设字节码已通过 `elf::parse` 校验且由可信汇编器生成；`PRINT` 在 JIT 路径被丢弃。
+
 ## 构建 / 测试 / 基准
 
 ```
 cargo build --release
 cargo test --release
 ./target/release/elfvm gen fib.elf
-./target/release/elfvm run fib.elf
-./target/release/elfvm bench 2000000
+./target/release/elfvm run fib.elf          # 解释器
+./target/release/elfvm run fib.elf --jit    # JIT
+./target/release/elfvm bench 2000000        # 同一条字节码跑两条路径
 ```
 
-实测（本机，release）：
+实测（本机，release，2,000,000 次循环）：
 
 | 项 | 数字 |
 |---|---:|
-| mmap + 校验加载 | ~11 µs |
-| 循环 2,000,000 次（约 20M 字节码） | 1.02 s → 1.97 Miters/s |
-| 递归 fib(30) | 1.35 s → 832040 |
+| mmap + 校验加载 | ~8 µs |
+| 解释器 | 1.04 s → 1.93 Miters/s |
+| Cranelift JIT | 17.0 ms → 117.6 Miters/s（编译约 1.0 ms） |
+| 加速比 | **61×**，两条路径结果一致（1999999000000/1999999000000） |
+| 递归 fib(30) JIT | 24.8 ms → 832040 |
 
-对比：同一循环 Node 里约 2 ms。解释器慢 ~500×，这是无 JIT 的正常水位；下一步用 Cranelift 或 superinstruction 把它压下来。
+对比：同一循环 Node 里约 2 ms。JIT 后已进入同一量级（差距约 8×，主要来自栈式 ISA 每次 push/pop 的访存）。
 
 ## 安全边界
 
@@ -76,4 +86,4 @@ cargo test --release
 1. `napi` 绑定：Node 里 `open(file)` 返回句柄，`call(args)` 走 mmap 零拷贝
 2. 更多类型：f64、字符串（偏移+长度指向同一映射）、结构化列
 3. 与 `vmemex` 合并：共享内存里的代码段 + 数据段，跨进程调用
-4. Cranelift JIT：单遍生成机器码，目标 100–300 Miters/s
+4. JIT 深化：把栈式操作数消费成 SSA、寄存器内联，去掉每指令的栈槽访存

@@ -6,6 +6,11 @@ license = "MIT"
 description = "Bytecode VM packed in a real ELF64 container, executed straight from an mmap"
 
 [dependencies]
+cranelift-codegen = "0.116"
+cranelift-frontend = "0.116"
+cranelift-jit = "0.116"
+cranelift-module = "0.116"
+cranelift-native = "0.116"
 memmap2 = "0.9"
 
 [profile.release]

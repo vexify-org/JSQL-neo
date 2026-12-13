@@ -1,6 +1,6 @@
 use std::time::Instant;
 
-use elfvm::{asm::Asm, build, elf, run, Mapped};
+use elfvm::{asm::Asm, build, elf, run, JitProgram, Mapped};
 
 fn fib_program() -> Vec<u8> {
     let mut a = Asm::new();
@@ -50,14 +50,26 @@ fn main() {
             println!("wrote {out} ({} bytes code)", code.len());
         }
         Some("run") => {
-            let path = args.get(1).expect("usage: elfvm run <file.elf>");
+            let path = args.get(1).expect("usage: elfvm run <file.elf> [--jit]");
             let mapped = Mapped::open(path).expect("mmap elf");
             let t0 = Instant::now();
-            let v = run(mapped.code(), mapped.entry, |x| println!("{x}")).expect("vm");
+            let v = if args.iter().any(|a| a == "--jit") {
+                let prog = match JitProgram::compile(mapped.code(), mapped.entry) { Ok(p) => p, Err(e) => { eprintln!("{e:?}"); std::process::exit(1); } };
+                if prog.entry_argc() == 0 {
+                    prog.run0()
+                } else {
+                    prog.run1(0)
+                }
+            } else {
+                run(mapped.code(), mapped.entry, |x| println!("{x}")).expect("vm")
+            };
             println!("= {v} in {:?}", t0.elapsed());
         }
         Some("bench") => {
-            let iters: i64 = args.get(1).and_then(|s| s.parse().ok()).unwrap_or(10_000_000);
+            let iters: i64 = args
+                .get(1)
+                .and_then(|s| s.parse().ok())
+                .unwrap_or(10_000_000);
             let code = sum_loop(iters);
             let file = std::env::temp_dir().join("elfvm-bench.elf");
             std::fs::write(&file, build(&code, 0)).expect("write");
@@ -65,12 +77,39 @@ fn main() {
             let t0 = Instant::now();
             let mapped = Mapped::open(&file).expect("mmap");
             let load = t0.elapsed();
+
             let t1 = Instant::now();
-            let v = run(mapped.code(), mapped.entry, |_| {}).expect("vm");
-            let exec = t1.elapsed();
-            let ops = iters as f64 / exec.as_secs_f64();
+            let vi = run(mapped.code(), mapped.entry, |_| {}).expect("interp");
+            let ti = t1.elapsed();
+
+            let t2 = Instant::now();
+            let prog = match JitProgram::compile(mapped.code(), mapped.entry) {
+                Ok(p) => p,
+                Err(e) => {
+                    eprintln!("{e:?}");
+                    std::process::exit(1);
+                }
+            };
+            let tj_compile = t2.elapsed();
+            let t3 = Instant::now();
+            let vj = prog.run0();
+            let tj = t3.elapsed();
+
             println!("load (mmap+validate): {load:?}");
-            println!("run  {iters} iters: {exec:?} → {ops:.1} Miters/s (sum={v})");
+            println!(
+                "interp {iters} iters: {:?} → {:.2} Miters/s",
+                ti,
+                iters as f64 / ti.as_secs_f64() / 1e6
+            );
+            println!(
+                "jit    {iters} iters: {:?} → {:.2} Miters/s (compile {tj_compile:?})",
+                tj,
+                iters as f64 / tj.as_secs_f64() / 1e6
+            );
+            println!(
+                "speedup {:.1}× (sum interp={vi} jit={vj})",
+                ti.as_secs_f64() / tj.as_secs_f64()
+            );
             let _ = std::fs::remove_file(&file);
         }
         Some("info") => {

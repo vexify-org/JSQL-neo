@@ -1,7 +1,7 @@
 use std::process::Command;
 use std::time::{SystemTime, UNIX_EPOCH};
 
-use elfvm::{asm::Asm, build, elf, parse, run, Mapped};
+use elfvm::{asm::Asm, build, elf, parse, run, JitProgram, Mapped};
 
 fn tmp_file(tag: &str) -> std::path::PathBuf {
     let n = SystemTime::now()
@@ -107,6 +107,60 @@ fn rejects_bad_entry_and_bytecode() {
 
     let code = fib_code(5);
     assert!(run(&code, 9999, |_| {}).is_err(), "entry outside code");
+}
+
+fn sum_loop_code(iters: i64) -> Vec<u8> {
+    let mut a = Asm::new();
+    a.push(0).store(0);
+    a.push(0).store(1);
+    a.label("loop");
+    a.load(1).push(iters).op(0x0b).jz("end");
+    a.load(0).load(1).op(0x04).store(0);
+    a.load(1).push(1).op(0x04).store(1);
+    a.jmp("loop");
+    a.label("end");
+    a.load(0).halt();
+    a.finish().unwrap()
+}
+
+#[test]
+fn jit_runs_recursive_fib() {
+    let code = fib_code(20);
+    let prog = JitProgram::compile(&code, 0).unwrap();
+    assert_eq!(prog.run0(), 6765);
+}
+
+#[test]
+fn jit_matches_interpreter() {
+    let code = sum_loop_code(10_000);
+    let interp = run(&code, 0, |_| {}).unwrap();
+    let prog = JitProgram::compile(&code, 0).unwrap();
+    assert_eq!(prog.run0(), interp);
+    assert_eq!(interp, 49_995_000);
+}
+
+#[test]
+fn jit_matches_interpreter_from_mmap() {
+    let code = fib_code(15);
+    let path = tmp_file("jit");
+    std::fs::write(&path, build(&code, 0)).unwrap();
+    let mapped = Mapped::open(&path).unwrap();
+    let interp = run(mapped.code(), mapped.entry, |_| {}).unwrap();
+    let prog = JitProgram::compile(mapped.code(), mapped.entry).unwrap();
+    let _ = std::fs::remove_file(&path);
+    assert_eq!(prog.run0(), interp);
+    assert_eq!(interp, 610);
+}
+
+#[test]
+fn jit_rejects_bad_bytecode() {
+    let mut a = Asm::new();
+    a.op(0xff).halt();
+    let code = a.finish().unwrap();
+    assert!(JitProgram::compile(&code, 0).is_err(), "unknown opcode");
+
+    let code = fib_code(5);
+    assert!(JitProgram::compile(&code, 9999).is_err(), "entry outside code");
 }
 
 #[test]
