@@ -6,6 +6,17 @@ SemVer applies: versions 0.x/3.x-beta are pre-1.0; from 4.0.0 onward the public 
 
 ## [Unreleased]
 
+## [6.11.1-beta.1] — 2026-12-13
+
+### Added
+
+- ELF 字节码引擎并入原生模块：`require('jsql-neo').elfvm`。`.elf` 文件由一个 `PT_LOAD` 覆盖整段载荷，加载时 `mmap` 后把代码切片零拷贝交给引擎；`elfvm.run(file[, arg])` 走 Cranelift JIT（编译成宿主机器码，2M 次循环 974ms → 10.4ms，2.05 → 191 Miters/s，93×），`elfvm.runInterp(file)` 走全程边界检查的解释器，用于不可信字节码或交叉验证。结果统一返回 i64 精确的 BigInt。
+- JIT 编译前做静态深度分析：操作数栈上下界、局部槽索引、调用元数任一越界即拒绝；DIV/MOD 除零交给宿主辅助函数置 trap，返回 JS 错误而不是让 Node 进程收到 SIGFPE。
+
+### Changed
+
+- 版本号 6.11.0-beta.1 → 6.11.1-beta.1。
+
 ## [6.11.0-beta.1] — 2026-12-08
 
 ### Fixed

@@ -496,6 +496,16 @@ declare namespace JSQLNeo {
     loadDatabase(): Promise<void>;
     persistence: { persistCachedDatabase: (cb?: (err?: Error) => void) => void };
   }
+
+  /** ELF 字节码引擎（Cranelift JIT）。结果统一为 i64 精确的 BigInt。 */
+  export const elfvm: {
+    /** JIT 执行 .elf，可用于可信字节码 */
+    run(file: string, arg?: number): bigint;
+    /** 解释器执行 .elf（全程边界检查，适合不可信输入） */
+    runInterp(file: string): bigint;
+    /** 当前原生二进制是否带 ELF 引擎 */
+    available(): boolean;
+  };
 }
 
 export = JSQLNeo;
