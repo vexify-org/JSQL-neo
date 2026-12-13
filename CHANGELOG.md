@@ -6,6 +6,12 @@ SemVer applies: versions 0.x/3.x-beta are pre-1.0; from 4.0.0 onward the public 
 
 ## [Unreleased]
 
+## [6.11.1-beta.2] — 2026-12-13
+
+### Changed
+
+- 重新发版：代码与 `6.11.1-beta.1` 完全一致，仅 bump 版本并重打六个平台的预编译产物。
+
 ## [6.11.1-beta.1] — 2026-12-13
 
 ### Added
