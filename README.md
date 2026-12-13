@@ -3,7 +3,7 @@
 > **One engine to rule them all** — a Rust-powered embedded database that speaks your language:
 > MySQL, PostgreSQL, MongoDB, Redis, SQL, TypeScript, **and the browser**.
 
-> **v6.11.0-beta.1** — beta release · [github.com/vexify-org/JSQL-neo](https://github.com/vexify-org/JSQL-neo) · [jsql.vexify.top](https://jsql.vexify.top)
+> **v6.11.1-beta.1** — beta release · [github.com/vexify-org/JSQL-neo](https://github.com/vexify-org/JSQL-neo) · [jsql.vexify.top](https://jsql.vexify.top)
 
 ![Engines](https://img.shields.io/badge/engines-Native%20%7C%20WASM%20%7C%20Pure%20JS-7ee787)
 ![MySQL](https://img.shields.io/badge/protocol-MySQL%20compatible-1f6feb)
@@ -270,6 +270,34 @@ Point queries measure **2.7–6.5x faster than DuckDB**; aggregation is now
 **2–6x slower** (it was 36–70x before the vectorized column path). Still behind —
 not claimed otherwise. `JOIN`-then-aggregate is **not** optimized yet and falls
 back to the row path. Honest numbers and limits: [doc/columnar.md](doc/columnar.md).
+
+## ELF 字节码引擎（beta）
+
+`.elf` 文件本身就是容器：一个 `PT_LOAD`（R|X）覆盖整段载荷，加载时 `mmap`
+后把代码切片零拷贝交给引擎，不做复制、不在加载期解析指令。
+
+```js
+const { elfvm } = require('jsql-neo');
+
+elfvm.run('./program.elf');       // Cranelift JIT，编译成宿主机器码
+elfvm.run('./fib.elf', 30);       // 入口声明形参时传实参（必须是安全整数）
+elfvm.runInterp('./program.elf'); // 逐条解释器，全程边界检查
+```
+
+结果统一是 i64 精确的 `BigInt`。同一条字节码两条路径结果逐值一致。
+
+**文件布局**（小端）：`0x00` Elf64_Ehdr（ET_EXEC，`e_machine=0xE1F0`）·
+`0x40` Elf64_Phdr（PT_LOAD，offset 0，R|X）· `0x78` 载荷头（`"ELFV" | ver |
+flags | code_len | entry`）· `0x88` 字节码。
+
+**ISA**：栈式 i64，`PUSH/DUP/DROP`、`ADD/SUB/MUL/DIV/MOD/NEG`、`EQ/LT/LE`、
+`JMP/JZ/JNZ`、`CALL u32 argc u8` / `RET`、`LOAD/STORE u16`、`PRINT`。
+
+实测（本机，2,000,000 次循环）：解释器 974 ms（2.05 Miters/s），JIT 10.4 ms
+（191 Miters/s），**93×**，两者结果一致。JIT 编译期做静态深度分析（操作数栈
+上下界、局部槽索引、调用元数），越界字节码直接拒绝；`DIV/MOD` 除零返回 JS
+错误而不会让进程收到 `SIGFPE`。递归深度仍受宿主线程栈限制，不可信输入请用
+`runInterp`。
 
 ## ✨ XQL 集成
 

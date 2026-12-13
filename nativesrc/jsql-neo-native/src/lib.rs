@@ -5,6 +5,8 @@ use jsql_neo_core::types::{FieldSchema, TableDefinition, schema_order_preserving
 use napi_derive::napi;
 use napi::JsBuffer;
 
+mod elfvm;
+
 /// 每个 JS `Database` 实例对应一个独立引擎句柄。
 ///
 /// 历史问题（≤6.3.3）：整个进程只有一个 `thread_local! ENGINE`，
@@ -484,3 +486,63 @@ napi_engine_fn!(jsql_rollback_tx, jsql_rollback_tx_h, (tx_id: String) => |eng| {
         Err(e) => format!(r#"{{"ok":false,"error":"{}"}}"#, e),
     }
 });
+
+// ---------------------------------------------------------------------------
+// ELF 字节码引擎（explab：ELF 容器 + 栈式 ISA + Cranelift JIT）
+// ---------------------------------------------------------------------------
+
+fn elfvm_arg(arg: Option<f64>) -> napi::Result<Option<i64>> {
+    match arg {
+        None => Ok(None),
+        Some(v) => {
+            if !v.is_finite() || v.fract() != 0.0 || v.abs() > 9_007_199_254_740_991.0 {
+                return Err(napi::Error::from_reason(
+                    "elfvm: argument must be a safe integer",
+                ));
+            }
+            Ok(Some(v as i64))
+        }
+    }
+}
+
+/// 用 Cranelift JIT 执行 ELF 里的字节码，返回栈顶结果。
+///
+/// `arg` 仅在入口函数声明了一个形参时传入（对应 `CALL` 约定）。
+#[napi]
+pub fn elfvm_run(
+    path: String,
+    arg: Option<f64>,
+) -> napi::Result<napi::bindgen_prelude::BigInt> {
+    let arg = elfvm_arg(arg)?;
+    let mapped = elfvm::elf::Mapped::open(&path)
+        .map_err(|e| napi::Error::from_reason(format!("elfvm: {e}")))?;
+    let prog = elfvm::JitProgram::compile(mapped.code(), mapped.entry)
+        .map_err(|e| napi::Error::from_reason(format!("elfvm: {e}")))?;
+    let want = usize::from(arg.is_some());
+    if prog.entry_argc() != want {
+        return Err(napi::Error::from_reason(format!(
+            "elfvm: entry expects {} argument(s), got {}",
+            prog.entry_argc(),
+            want
+        )));
+    }
+    let args: Vec<i64> = arg.into_iter().collect();
+    let v = prog
+        .run(&args)
+        .map_err(|e| napi::Error::from_reason(format!("elfvm: {e}")))?;
+    match elfvm::jit::take_trap() {
+        0 => Ok(v.into()),
+        1 => Err(napi::Error::from_reason("elfvm: divide by zero")),
+        _ => Err(napi::Error::from_reason("elfvm: modulo by zero")),
+    }
+}
+
+/// 解释器路径：逐条分发、全程边界检查，用于不可信输入或对照验证。
+#[napi]
+pub fn elfvm_run_interp(path: String) -> napi::Result<napi::bindgen_prelude::BigInt> {
+    let mapped = elfvm::elf::Mapped::open(&path)
+        .map_err(|e| napi::Error::from_reason(format!("elfvm: {e}")))?;
+    let v = elfvm::run_interp(mapped.code(), mapped.entry, |_| {})
+        .map_err(|e| napi::Error::from_reason(format!("elfvm: {e}")))?;
+    Ok(v.into())
+}
