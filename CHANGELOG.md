@@ -6,6 +6,18 @@ SemVer applies: versions 0.x/3.x-beta are pre-1.0; from 4.0.0 onward the public 
 
 ## [Unreleased]
 
+## [6.11.1-beta.3] — 2026-12-14
+
+### Fixed
+
+- WASM 产物停在 11-06，落后 core：缺少 `jsql_aggregate` 以及这期间的全部引擎修复。现用与 Cargo.lock 对齐的 wasm-bindgen 0.2.126/0.2.130 从当前 core 重新生成 node/web 两套胶水与类型声明。
+- WASM 内存模式下大结果集开销：`SELECT` 的 `rows` 改为惰性 getter，不再与 `raw` 同时物化；`restoreRow` 对普通行直接复用解析结果，未声明的 `created_at`/`updated_at` 原地删键。10 万行实测 scan 202→158ms、agg 217→114ms、RSS 471→395MB（#718/#719 的一部分）。
+- `addColumn` 后按 schema 缓存的还原计划未失效，新增 JSON / 整数列会沿用旧计划。
+
+### Changed
+
+- 版本号 6.11.1-beta.2 → 6.11.1-beta.3。
+
 ## [6.11.1-beta.2] — 2026-12-13
 
 ### Changed
