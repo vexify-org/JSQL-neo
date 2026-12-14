@@ -40,6 +40,16 @@ function buildYaggsFallback(pkg) {
       commands.set(name, { desc: desc || '', handler: h, builder: builder || (() => {}) });
       return self;
     },
+    // bin/jsql 的 rejectUnknownArgs 通过 parser.commands 回查命令与旗标注册表。
+    // 真实 yaggs 暴露 parser；降级 shim 之前没有这个属性，导致整段未知旗标拦截被
+    // 跳过（`jsql version --bogus-flag` 打印版本号后 exit 0）。这里补一个只读视图，
+    // 并把 shim 内建的 help/version 也算作已注册命令（它们由 run() 直接分发）。
+    get parser() {
+      const cmds = Object.fromEntries(commands);
+      if (!cmds.help) cmds.help = { desc: 'Show help', handler: null, builder: () => {} };
+      if (!cmds.version) cmds.version = { desc: 'Print version', handler: null, builder: () => {} };
+      return { commands: cmds };
+    },
     async run(argv) {
       const args = (argv || []).slice();
       const first = args[0];
