@@ -7,6 +7,8 @@
  */
 export function jsql_add_column(table: string, name: string, fs_json: string): string;
 
+export function jsql_aggregate(table: string, op: string, field: string): string;
+
 export function jsql_begin_tx(): string;
 
 export function jsql_commit_tx(tx_id: string): string;
@@ -25,9 +27,9 @@ export function jsql_find_by_ids(table: string, ids_json: string): string;
 
 export function jsql_insert(table: string, data_json: string): string;
 
-export function jsql_insert_buf(table: string, data: Uint8Array): string;
+export function jsql_insert_buf(table: string, data: Uint8Array | number[]): string;
 
-export function jsql_insert_buf_count(table: string, data: Uint8Array): string;
+export function jsql_insert_buf_count(table: string, data: Uint8Array | number[]): string;
 
 export function jsql_insert_json(table: string, json: string): string;
 
