@@ -7,6 +7,8 @@
  */
 export function jsql_add_column(table: string, name: string, fs_json: string): string;
 
+export function jsql_aggregate(table: string, op: string, field: string): string;
+
 export function jsql_begin_tx(): string;
 
 export function jsql_commit_tx(tx_id: string): string;
@@ -53,6 +55,7 @@ export type InitInput = RequestInfo | URL | Response | BufferSource | WebAssembl
 export interface InitOutput {
     readonly memory: WebAssembly.Memory;
     readonly jsql_add_column: (a: number, b: number, c: number, d: number, e: number, f: number, g: number) => void;
+    readonly jsql_aggregate: (a: number, b: number, c: number, d: number, e: number, f: number, g: number) => void;
     readonly jsql_begin_tx: (a: number) => void;
     readonly jsql_commit_tx: (a: number, b: number, c: number) => void;
     readonly jsql_count: (a: number, b: number, c: number) => void;

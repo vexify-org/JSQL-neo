@@ -7,6 +7,8 @@
  */
 export function jsql_add_column(table: string, name: string, fs_json: string): string;
 
+export function jsql_aggregate(table: string, op: string, field: string): string;
+
 export function jsql_begin_tx(): string;
 
 export function jsql_commit_tx(tx_id: string): string;
