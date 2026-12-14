@@ -7,6 +7,8 @@
  */
 export function jsql_add_column(table: string, name: string, fs_json: string): string;
 
+export function jsql_aggregate(table: string, op: string, field: string): string;
+
 export function jsql_begin_tx(): string;
 
 export function jsql_commit_tx(tx_id: string): string;
@@ -25,9 +27,9 @@ export function jsql_find_by_ids(table: string, ids_json: string): string;
 
 export function jsql_insert(table: string, data_json: string): string;
 
-export function jsql_insert_buf(table: string, data: Uint8Array): string;
+export function jsql_insert_buf(table: string, data: Uint8Array | number[]): string;
 
-export function jsql_insert_buf_count(table: string, data: Uint8Array): string;
+export function jsql_insert_buf_count(table: string, data: Uint8Array | number[]): string;
 
 export function jsql_insert_json(table: string, json: string): string;
 
@@ -53,6 +55,7 @@ export type InitInput = RequestInfo | URL | Response | BufferSource | WebAssembl
 export interface InitOutput {
     readonly memory: WebAssembly.Memory;
     readonly jsql_add_column: (a: number, b: number, c: number, d: number, e: number, f: number, g: number) => void;
+    readonly jsql_aggregate: (a: number, b: number, c: number, d: number, e: number, f: number, g: number) => void;
     readonly jsql_begin_tx: (a: number) => void;
     readonly jsql_commit_tx: (a: number, b: number, c: number) => void;
     readonly jsql_count: (a: number, b: number, c: number) => void;
@@ -68,14 +71,16 @@ export interface InitOutput {
     readonly jsql_insert_raw: (a: number, b: number, c: number, d: number, e: number) => void;
     readonly jsql_remove_by_id: (a: number, b: number, c: number, d: bigint) => void;
     readonly jsql_remove_by_ids: (a: number, b: number, c: number, d: number, e: number) => void;
+    readonly jsql_reset: () => void;
     readonly jsql_rollback_tx: (a: number, b: number, c: number) => void;
     readonly jsql_update_by_id: (a: number, b: number, c: number, d: bigint, e: number, f: number) => void;
     readonly jsql_update_by_ids: (a: number, b: number, c: number, d: number, e: number) => void;
-    readonly jsql_reset: () => void;
     readonly __wbindgen_export: (a: number, b: number) => number;
     readonly __wbindgen_export2: (a: number, b: number, c: number, d: number) => number;
-    readonly __wbindgen_add_to_stack_pointer: (a: number) => number;
     readonly __wbindgen_export3: (a: number, b: number, c: number) => void;
+    readonly __wbindgen_externrefs: WebAssembly.Table;
+    readonly __wbindgen_add_to_stack_pointer: (a: number) => number;
+    readonly __wbindgen_start: () => void;
 }
 
 export type SyncInitInput = BufferSource | WebAssembly.Module;
