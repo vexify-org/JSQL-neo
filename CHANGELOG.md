@@ -6,6 +6,13 @@ SemVer applies: versions 0.x/3.x-beta are pre-1.0; from 4.0.0 onward the public 
 
 ## [Unreleased]
 
+## [6.11.1-rc.1] — 2026-12-15
+
+### Changed
+
+- 6.11.1 进入 RC：内容与 `6.11.1-beta.3` 一致（含 WASM 产物重建与大结果集开销优化），不再加新功能，只修阻断问题。
+- 版本号 6.11.1-beta.3 → 6.11.1-rc.1。`rc.x` tag 发布到 npm 的 `beta` dist-tag（`publish.yml` 补充了 rc 分支，避免误发 `latest`）。
+
 ## [6.11.1-beta.3] — 2026-12-14
 
 ### Fixed
