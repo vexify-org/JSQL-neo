@@ -47,7 +47,7 @@ jobs:
         run: |
           if [ "${{ github.event_name }}" = "workflow_dispatch" ]; then
             echo "tag=${{ inputs.tag }}" >> $GITHUB_OUTPUT
-          elif [[ "${{ github.ref_name }}" == *beta* ]]; then
+          elif [[ "${{ github.ref_name }}" == *beta* || "${{ github.ref_name }}" == *rc.* ]]; then
             echo "tag=beta" >> $GITHUB_OUTPUT
           else
             echo "tag=latest" >> $GITHUB_OUTPUT
