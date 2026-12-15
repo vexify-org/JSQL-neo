@@ -527,7 +527,11 @@ const cli = (yaggs || require('./yaggs-fallback').buildYaggsFallback(_pkg))({
       for (let i = 0; i < I; i++) hits += (await db.find('bench', { score: { $gt: 500 } }, { limit: 10 })).length;
       const queryMs = Date.now() - t0;
       const total = await db.count('bench');
-      const out = { ok: true, rows: N, inserted: total, insertMs, insertPerSec: Math.round(N / (insertMs / 1000)), queryMs, queryCount: I };
+      // audit16 J-01：空库基准（N=0）或插入耗时 0ms 时除数为 0 会得到 NaN（文本 "NaN/s"、JSON 退化为 null）；
+      // 此时速率回落 0，文本与 JSON 两条口径一致，不再分叉。
+      const insertSecs = insertMs / 1000;
+      const insertPerSec = (N > 0 && insertSecs > 0) ? Math.round(N / insertSecs) : 0;
+      const out = { ok: true, rows: N, inserted: total, insertMs, insertPerSec, queryMs, queryCount: I };
       if (argv.json) console.log(JSON.stringify(out));
       else console.log(`Inserted ${total} rows in ${insertMs}ms (${out.insertPerSec}/s), ${I} queries in ${queryMs}ms`);
     } catch (e) { console.error(`Error: ${e.message}`); process.exitCode = 1; }
