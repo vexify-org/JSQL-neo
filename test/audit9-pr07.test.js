@@ -28,8 +28,8 @@ await t('audit9 A9-D#8 beginTx 事务内再 begin() 抛 ER_TRANSACTION_ACTIVE', 
   try { db.begin(); } catch (e) { thrown = e; }
   assert(thrown, '嵌套 begin() 必须抛错');
   assert.strictEqual(thrown.code, 1568, 'ER_TRANSACTION_ACTIVE = 1568');
-  // 旧事务栈未被激活：legacy _transaction 仍为空，只有 beginTx 一侧处于活动态
-  assert.strictEqual(!!db._transaction, false);
+  // audit16 D-01：两条入口共用同一事务对象，beginTx 后 _transaction 即共享描述符。
+  assert.strictEqual(!!db._transaction, true);
   assert.strictEqual(db.hasActiveTx(), true);
   await db.rollbackTx();
   await db.close();
