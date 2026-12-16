@@ -6,6 +6,21 @@ SemVer applies: versions 0.x/3.x-beta are pre-1.0; from 4.0.0 onward the public 
 
 ## [Unreleased]
 
+## [6.11.1-rc.2] — 2026-12-16
+
+### Fixed
+
+- **客户端 schema 归一化**：对象形式 schema 未归一，WASM/Native 客户端的 SQL `UPDATE`/`DELETE` 会把整行对象当 id，写入静默丢弃（affectedRows 仍返回 1），UNIQUE 约束也丢失（#779）。
+- **DDL**：`CONSTRAINT` 唯一约束失效、`ALTER ... ADD INDEX` 静默不生效、外键 DDL 未校验、列位置与 `CHECK` 回显（#783）。
+- **DML**：`JSON_INSERT` 数组下标、`INSERT` 未知列被静默写成 NULL、1364/1048 错误分流、语法错误码由 1054 修正为 1064 并补上下文（#784）。
+- **MySQL 协议**：1146 库限定、`MEDIUMINT`/`YEAR` 类型码、预处理参数越界、`BINARY` 类型码、`ORG_NAME`/`ORG_TABLE`（#785）。
+- **CLI**：`bench` 空库速率为 NaN、TUI 泄漏 `__meta__`、元命令退出码、CSV 表头大小写、迁移版本查重（#786）。
+- **事务**：SQL 与 API 事务统一、READ ONLY 守卫覆盖 DDL、索引注册表回滚、失败态可观测（#787）。
+
+### Changed
+
+- 版本号 6.11.1-rc.1 → 6.11.1-rc.2。
+
 ## [6.11.1-rc.1] — 2026-12-15
 
 ### Changed
