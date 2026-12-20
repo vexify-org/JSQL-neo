@@ -6,6 +6,19 @@ SemVer applies: versions 0.x/3.x-beta are pre-1.0; from 4.0.0 onward the public 
 
 ## [Unreleased]
 
+## [6.11.1-rc.3] — 2026-12-20
+
+### Fixed
+
+- **结果信封不再击穿惰性投影**：`buildResultEnvelope` 用 `{ ...r }` 展开结果时会**调用** `rows` 的 enumerable getter，把 10 万行投影数组立刻物化；`finalizeResultBigInts` 读 `r.rows`、`rowCount` 用 `Array.isArray(out.rows)` 也各触发一次。三处叠加使 `makeSelectResult` 的惰性优化在主路径上完全失效 —— 只读 `raw` 的调用方白白多付一份 10 万个数组的内存。改为按描述符逐属性拷贝（不触发 getter），BigInt 归一化跟着物化走（`finalizeRowsArray`），`rowCount` 在惰性路径下取源行长度（#718）。
+- **`raw` 不再依赖 `rows` 物化**：`raw` 契约是 `columns × rows` 的 zip，此前只能从 `rows` 派生，读 `raw` 就必然物化 10 万个投影数组。`makeSelectResult` 现通过非枚举的 `__jsqlSource` 把「源行 + 投影函数」交给信封，`raw` 可直接从源行投影出对象形态，不产生中间数组（#718 / #719）。
+
+### Changed
+
+- 10 万行全表扫描耗时（Node v22.23.4，disk 目录模式）：309.74ms → 147.41ms（−52%）；整表聚合 286.54ms → 193.29ms（−33%）。
+- memory（WASM）模式与 disk 模式的取行差距由 issue 报告的 3.87× 收敛到 1.09×（memory 145.06ms 已略快于 disk 158.21ms），聚合差距由 3.63× 收敛到 1.08×（#719）。
+- 10 万行查询后的常驻 RSS（disk 288MB → 250MB，memory 266MB → 230MB）（#718）。
+
 ## [6.11.1-rc.2] — 2026-12-16
 
 ### Fixed
