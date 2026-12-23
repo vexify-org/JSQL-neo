@@ -44,11 +44,14 @@ function main() {
   const index = read('index.js');
   const readme = read('README.md');
   const changelog = read('CHANGELOG.md');
+  const cliDoc = read('doc/cli.md');
   const eol = changelog.includes('\r\n') ? '\r\n' : '\n';
 
   if (!index.includes('JSQL-NEO v' + current)) fail('index.js 里找不到当前版本 JSQL-NEO v' + current);
   if (!readme.includes('**v' + current + '**')) fail('README 里找不到当前版本横幅 **v' + current + '**');
   if (changelog.includes('## [' + version + ']')) fail('CHANGELOG 已有 [' + version + '] 章节');
+  // doc/cli.md 的 `jsql version` 样例输出（audit10 #665 会校验它 == package.json）
+  if (!cliDoc.includes('jsql version' + '\n' + '# ' + current)) fail('doc/cli.md 里找不到版本样例 jsql version → # ' + current);
 
   const lines = changelog.split(eol);
   const ui = lines.findIndex(l => /^## \[Unreleased\]/.test(l));
@@ -76,12 +79,13 @@ function main() {
     '$1' + releaseWord
   );
   write('README.md', newReadme);
+  write('doc/cli.md', cliDoc.replace('jsql version' + '\n' + '# ' + current, 'jsql version' + '\n' + '# ' + version));
 
   const replacement = ['## [Unreleased]', '', '## [' + version + '] — ' + date, '', ...trimmed, ''];
   lines.splice(ui, next - ui, ...replacement);
   write('CHANGELOG.md', lines.join(eol));
 
-  console.log('  ✓ package.json / index.js / README  → ' + version);
+  console.log('  ✓ package.json / index.js / README / doc/cli.md  → ' + version);
   console.log('  ✓ CHANGELOG：' + trimmed.length + ' 行内容转正为 [' + version + ']');
   console.log('  ✓ [Unreleased] 已重置为空');
   console.log('');
