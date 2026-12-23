@@ -6,6 +6,18 @@ SemVer applies: versions 0.x/3.x-beta are pre-1.0; from 4.0.0 onward the public 
 
 ## [Unreleased]
 
+## [6.11.1] — 2026-12-23
+
+### Changed
+
+- **6.11.1 正式版**：内容与 `6.11.1-rc.3` 一致（audit16 六个修复、audit14/15 历史批次、#718/#719 惰性投影与大结果集开销优化、ELF VM 等）。
+- 版本号 6.11.1-rc.3 → 6.11.1。
+
+### Fixed
+
+- **惰性结果信封不再吞掉投影期错误**：`makeSelectResult` 返回前对首行做一次投影校验并缓存首行结果（物化时复用，不重复求值），未知函数（1305）等表达式错误恢复在查询时抛出，不再被推迟到访问 `rows`/`raw`；大结果集的惰性与 #718/#719 优化保持不变。
+- `doc/cli.md` 的 `jsql version` 样例版本号随版本同步；`scripts/release.js` bump 时一并更新该样例，避免下次再滞留旧版本号。
+
 ## [6.11.1-rc.3] — 2026-12-20
 
 ### Fixed
