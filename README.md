@@ -57,13 +57,13 @@ and savepoint rollback — all in one in-memory engine, rendered on a dark backg
 ### One-line install
 
 ```bash
-curl -fsSL jsql.vexify.top/setup | bash
+curl -fsSL https://jsql-neo.js.org/setup | bash
 ```
 
 Or in PowerShell (Windows):
 
 ```powershell
-irm jsql.vexify.top/setup | iex
+irm https://jsql-neo.js.org/setup.ps1 | iex
 ```
 
 ### npm install
