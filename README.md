@@ -4,7 +4,7 @@
 > MySQL, PostgreSQL, MongoDB, Redis and SQL, ships as native + WASM + pure JS, and runs **zero-dependency**.
 > A drop-in-feeling **SQLite alternative** that also talks to your existing database clients.
 
-> **v6.11.1** — stable release · [github.com/vexify-org/JSQL-neo](https://github.com/vexify-org/JSQL-neo) · [jsql.vexify.top](https://jsql.vexify.top) · [**Try it in the browser →**](https://jsql.vexify.top/#play)
+> **v6.11.1** — stable release · [github.com/vexify-org/JSQL-neo](https://github.com/vexify-org/JSQL-neo) · [jsql-neo.js.org](https://jsql-neo.js.org) · [**Try it in the browser →**](https://jsql-neo.js.org/#play)
 
 ![Engines](https://img.shields.io/badge/engines-Native%20%7C%20WASM%20%7C%20Pure%20JS-7ee787)
 ![MySQL](https://img.shields.io/badge/protocol-MySQL%20compatible-1f6feb)
