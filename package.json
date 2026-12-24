@@ -1,7 +1,7 @@
 {
   "name": "jsql-neo",
   "version": "6.11.1",
-  "description": "JSQL-NEO — Rust-powered embedded database with WASM, REST API, B-Tree indexes, WAL, crash recovery",
+  "description": "JSQL-NEO — embedded SQL database for Node.js & browser (WASM + Rust): a SQLite alternative with B-Tree indexes, WAL crash recovery, REST API and MySQL/PostgreSQL/MongoDB/Redis wire protocols",
   "main": "index.js",
   "types": "index.d.ts",
   "exports": {
@@ -97,10 +97,18 @@
     "wasm",
     "json",
     "javascript",
-    "jsql",
     "nosql",
     "rest-api",
-    "high-performance"
+    "high-performance",
+    "sqlite",
+    "database-browser",
+    "indexeddb",
+    "kv",
+    "sql-database",
+    "rust-napi",
+    "wasm-db",
+    "browser",
+    "offline-first"
   ],
   "author": "Vexify",
   "license": "Apache-2.0",

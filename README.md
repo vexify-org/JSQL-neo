@@ -1,9 +1,10 @@
 # JSQL-NEO
 
-> **One engine to rule them all** — a Rust-powered embedded database that speaks your language:
-> MySQL, PostgreSQL, MongoDB, Redis, SQL, TypeScript, **and the browser**.
+> **The embedded SQL database for Node.js & the browser** — one Rust-powered engine that speaks
+> MySQL, PostgreSQL, MongoDB, Redis and SQL, ships as native + WASM + pure JS, and runs **zero-dependency**.
+> A drop-in-feeling **SQLite alternative** that also talks to your existing database clients.
 
-> **v6.11.1** — stable release · [github.com/vexify-org/JSQL-neo](https://github.com/vexify-org/JSQL-neo) · [jsql.vexify.top](https://jsql.vexify.top)
+> **v6.11.1** — stable release · [github.com/vexify-org/JSQL-neo](https://github.com/vexify-org/JSQL-neo) · [jsql.vexify.top](https://jsql.vexify.top) · [**Try it in the browser →**](https://jsql.vexify.top/#play)
 
 ![Engines](https://img.shields.io/badge/engines-Native%20%7C%20WASM%20%7C%20Pure%20JS-7ee787)
 ![MySQL](https://img.shields.io/badge/protocol-MySQL%20compatible-1f6feb)
@@ -13,6 +14,30 @@
 ![TUI](https://img.shields.io/badge/tui-zero--dependency-ff9800)
 ![ZERO](https://img.shields.io/badge/dependencies-ZERO-8957e5)
 ![WASM](https://img.shields.io/badge/runs%20in-Browser%20%28WASM%29-79c0ff)
+
+**Trust badges:**
+
+![npm](https://img.shields.io/npm/v/jsql-neo)
+![npm downloads](https://img.shields.io/npm/dw/jsql-neo)
+![CI](https://img.shields.io/github/actions/workflow/status/vexify-org/JSQL-neo/ci.yml?branch=main&label=CI)
+![License](https://img.shields.io/github/license/vexify-org/JSQL-neo)
+![Stars](https://img.shields.io/github/stars/vexify-org/JSQL-neo)
+
+---
+
+## How does it compare?
+
+| | **JSQL-NEO** | SQLite (better-sqlite3) | LowDB | IndexedDB (browser) | DuckDB |
+|---|---|---|---|---|---|
+| **Pure JS / WASM** | ✅ Native + WASM + JS | ❌ native only | ✅ | ✅ (browser) | ❌ native |
+| **Runs in browser** | ✅ | ❌ | ✅ | ✅ | ⚠️ via WASM |
+| **Zero runtime deps** | ✅ | ✅ | ✅ | ✅ | ✅ |
+| **SQL dialect** | MySQL + PostgreSQL + SQL | SQLite | none (JSON) | none (object store) | SQL (OLAP) |
+| **Wire protocols** | MySQL + PostgreSQL + MongoDB + Redis | none | none | none | none |
+| **Persist to disk** | ✅ (WAL + crash recovery) | ✅ | ✅ | ✅ | ✅ |
+
+*JSQL-NEO is the only entry above that gives you a SQL database in the browser **and** lets your
+familiar MySQL / PostgreSQL / MongoDB / Redis clients connect to the same engine on one port.*
 
 ---
 
