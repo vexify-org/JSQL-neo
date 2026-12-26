@@ -194,14 +194,15 @@ await db.start();
 #### Columnar bulk insert (beta)
 
 `insertColumns(table, columns)` hands typed arrays straight to Rust — no JSON, no row
-objects. Strings use `{ offsets: Uint32Array, data: Uint8Array }`:
+objects. Strings use `{ offsets: Uint32Array, data: Uint8Array }`, where `offsets` are
+UTF-8 **byte** offsets (not character offsets) into the `data` buffer:
 
 ```javascript
 await db.insertColumns('users', {
   age: new Int32Array([30, 25, 41]),
   score: new Float64Array([1.5, 2.25, 3.75]),
   name: {
-    offsets: new Uint32Array([0, 5, 8, 10]),
+    offsets: new Uint32Array([0, 5, 8, 14]),
     data: Buffer.from('AliceBob张三'),
   },
 });
