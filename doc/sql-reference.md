@@ -5,7 +5,7 @@
 > 安全提示：`executeSQL` 安全模式（默认开启）只允许**单条**语句，并拒绝
 > `DROP TABLE` / `DROP INDEX`，以及无 WHERE 的
 > `TRUNCATE` / `DELETE` / `UPDATE`（含 `WITH ... DELETE`）。需要写入时传
-> `{ allowWrites: true }`（仅放行写入/DDL），或 `{ safety: false }` 关闭全部安全检查。协议服务器已默认放行写入。
+> `{ allowWrites: true }`（仅放行 `DROP INDEX` 等显式索引/普通写入 DDL；无 WHERE 的全表 `UPDATE`/`DELETE`、`TRUNCATE`、`DROP TABLE` 仍会被破坏性守卫拦截），或 `{ safety: false }` 关闭全部安全检查。协议服务器已默认放行写入。
 
 ## DDL
 
@@ -64,6 +64,11 @@ SELECT `key`, `order` FROM t;
 ```
 
 > 标识符区分大小写：建了 `myCol` 就要写 `myCol`，写 `mycol` 取不到值。
+
+### 日期与定点数结果口径
+
+- `TIMESTAMP` 列内部按 UTC epoch 秒存储，但 `SELECT` 读出的结果与 `DATE`/`DATETIME`/`NOW()` 一致为 UTC 墙上时间串（`YYYY-MM-DD HH:MM:SS`；`TIMESTAMP(n)` 亚秒保留 `.mmm`），不暴露内部 epoch；需要 epoch 时显式用 `UNIX_TIMESTAMP(col)`。
+- `DECIMAL(p,s)` 列固定按标度 `s` 输出小数位（如 `DECIMAL(10,2)` 读出 `'11.00'`、`'3.50'`）；`SUM`/`AVG` 等聚合按十进制定点数精确求和，不再出现 `24.509999999999998` 这类二进制浮点尾巴。
 
 ## DML
 

@@ -48,7 +48,10 @@ async function t(name, fn) {
     await exec('INSERT INTO t (id) VALUES (1)');
     const r = await rows('SELECT ts FROM t');
     const ts = r[0][0];
-    return typeof ts === 'number' && ts >= before - 5 && ts <= before + 10;
+    // audit17 U8-02：裸 TIMESTAMP 结果按墙钟串 'YYYY-MM-DD HH:MM:SS'（UTC）返回
+    if (typeof ts !== 'string' || !/^\d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2}$/.test(ts)) return false;
+    const sec = Math.floor(Date.parse(ts.replace(' ', 'T') + 'Z') / 1000);
+    return sec >= before - 5 && sec <= before + 10;
   });
 
   await t('DATETIME DEFAULT NOW() / NOW(6) 同样工作', async ({ exec, rows }) => {
@@ -63,7 +66,9 @@ async function t(name, fn) {
     await exec('CREATE TABLE t (id INTEGER PRIMARY KEY, ts TIMESTAMP DEFAULT CURRENT_TIMESTAMP)');
     await exec('INSERT INTO t (id) VALUES (1)');
     const r = await rows('SELECT ts FROM t');
-    return typeof r[0][0] === 'number' && r[0][0] > 1600000000;
+    const ts = r[0][0];
+    if (typeof ts !== 'string' || !/^\d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2}$/.test(ts)) return false;
+    return Math.floor(Date.parse(ts.replace(' ', 'T') + 'Z') / 1000) > 1600000000;
   });
 
   await t('显式日期值仍优先于默认值', async ({ exec, rows }) => {
@@ -73,7 +78,8 @@ async function t(name, fn) {
     // 无时区字面量按 UTC 墙上时间解释（6.6.0 起的稳定基准）：
     // 2020-01-02 03:04:05 UTC == 1577934245。这里用 Date.UTC 计算，
     // 断言与运行环境时区无关（此前硬编码 1577905445 是 +08:00 下的值，UTC runner 必红）。
-    return r[0][0] === Math.floor(Date.UTC(2020, 0, 2, 3, 4, 5) / 1000);
+    // audit17 U8-02：裸 TIMESTAMP 输出 UTC 墙钟串
+    return r[0][0] === '2020-01-02 03:04:05';
   });
 
   await t('不支持的函数默认值明确报错（不再说 Incorrect date value）', async ({ mustFail, exec }) => {
