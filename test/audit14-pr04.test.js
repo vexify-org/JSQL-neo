@@ -144,9 +144,9 @@ const isErr = (r) => r && r.__error;
     await exec(db, "INSERT INTO t VALUES (1,'2026-03-04 07:08:09.123','2026-03-04 07:08:09.123','2026-03-04 07:08:09.123')");
     const rows = (await exec(db, 'SELECT d, ts, ts3 FROM t')).rows;
     const [, ts, ts3] = rows[0];
-    assert(Number.isInteger(Number(ts)), '裸 TIMESTAMP 应为整秒 epoch: ' + ts);
-    assert(!Number.isInteger(Number(ts3)), 'TIMESTAMP(3) 应保留亚秒: ' + ts3);
-    assert.strictEqual(Math.round((Number(ts3) % 1) * 1000), 123, '亚秒分量应为 123ms: ' + ts3);
+    // audit17 U8-02：SELECT 输出为 UTC 墙上时间串（不再裸露内部 epoch）；TIMESTAMP(3) 保留亚秒
+    assert.strictEqual(ts, '2026-03-04 07:08:09', '裸 TIMESTAMP 应回整秒墙上时间串: ' + ts);
+    assert.strictEqual(ts3, '2026-03-04 07:08:09.123', 'TIMESTAMP(3) 应保留亚秒分量: ' + ts3);
     await db.close();
   });
 
