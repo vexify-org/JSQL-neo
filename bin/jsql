@@ -1,6 +1,12 @@
 #!/usr/bin/env node
 const path = require('path');
 const fs = require('fs');
+// 🎄 圣诞彩蛋：`jsql xmas` / `jsql noel`，不注册进命令表（--help 里看不到），
+// 抢在未知命令拦截与 star 提示之前直接退出。
+if (['xmas', 'noel', 'christmas'].includes(String(process.argv[2] || '').toLowerCase())) {
+  console.log(require('../lib/xmas').banner(!!process.stdout.isTTY));
+  process.exit(0);
+}
 // @vexify-org/yaggs 是可选依赖：缺失时（离线安装/私有源不可达/lockfile 漂移）
 // 用内置 shim 兜底，保证 --help/--version 及核心命令仍能启动（#24）。
 let yaggs;
