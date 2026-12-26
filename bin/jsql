@@ -75,12 +75,41 @@ function parseListenPort(raw, flag) {
 
 // audit14 pr07：扫描原始入参里的旗标，未在本命令声明集合内的选项直接拒绝（退出码 1），
 // 避免拼错的 --noauth / --data-directory 被解析器静默丢弃后按默认参数起服务。
+// audit17 U2-07：未知旗标给出最接近的已声明旗标建议（如 --data → --data-dir），
+// 避免用户在常见拼法间反复试错。
+function suggestFlag(name, allowed) {
+  if (name.length <= 2) return null;
+  const lev = (a, b) => {
+    const dp = Array.from({ length: a.length + 1 }, (_, i) => [i]);
+    for (let j = 0; j <= b.length; j++) dp[0][j] = j;
+    for (let i = 1; i <= a.length; i++) {
+      for (let j = 1; j <= b.length; j++) {
+        dp[i][j] = Math.min(dp[i - 1][j] + 1, dp[i][j - 1] + 1, dp[i - 1][j - 1] + (a[i - 1] === b[j - 1] ? 0 : 1));
+      }
+    }
+    return dp[a.length][b.length];
+  };
+  const norm = name.replace(/_/g, '-').toLowerCase();
+  let best = null;
+  for (const cand of allowed) {
+    if (cand.length <= 1) continue;
+    const c = String(cand).toLowerCase();
+    let d = lev(norm, c);
+    if (c.startsWith(norm) || norm.startsWith(c)) d = Math.min(d, 1);
+    if (!best || d < best.d) best = { cand: c, d };
+  }
+  return best && best.d <= Math.max(2, Math.floor(norm.length / 3)) ? best.cand : null;
+}
+
 function rejectUnknownFlags(declared) {
   const allowed = new Set(declared);
   for (const a of RAW_ARGV) {
     if (!/^--?[^=]+/.test(a)) continue;
     const name = a.startsWith('--') ? a.slice(2).split('=')[0] : a.slice(1);
-    if (!allowed.has(name)) throw new Error(`Unknown option: ${a}`);
+    if (!allowed.has(name)) {
+      const hint = suggestFlag(name, allowed);
+      throw new Error(`Unknown option: ${a}${hint ? `（是否想用 --${hint}？）` : ''}. Run 'jsql --help' for the list of options.`);
+    }
   }
 }
 
@@ -753,7 +782,7 @@ const cli = (yaggs || require('./yaggs-fallback').buildYaggsFallback(_pkg))({
   .command('version', 'Show version', null, () => {
     console.log(require('../package.json').version);
   })
-  .command('server', 'Run the MySQL-compatible server in background', (sub) => {
+  .command('server', 'Run the MySQL-compatible server in background: jsql server <start|stop|status>', (sub) => {
     sub.option('port', { alias: ['p'], type: 'number', description: 'Listen port (default 3306)' });
     sub.option('host', { type: 'string', description: 'Listen host (default 127.0.0.1)' });
     sub.option('data-dir', { type: 'string', description: 'Directory to store databases (default in-memory)' });
@@ -813,9 +842,13 @@ const cli = (yaggs || require('./yaggs-fallback').buildYaggsFallback(_pkg))({
           break;
         }
         case undefined:
+          console.error("Usage: jsql server <start|stop|status> [--port <p>] [--host <h>] [--data-dir <dir>] [--auth user:pass[:db1,db2]]... [--config file] [--no-auth]");
+          console.error("  start   启动后台常驻服务（状态文件 ~/.jsql/server.pid|server.json|server.log）");
+          console.error("  status  查看运行状态（未运行退出码 1）");
+          console.error("  stop    停止后台服务");
           return fail(new Error("Missing action. Usage: jsql server <start|stop|status>"));
         default:
-          return fail(new Error(`Unknown server action: ${action}`));
+          return fail(new Error(`Unknown server action: ${action}. Usage: jsql server <start|stop|status>`));
       }
     } catch (e) {
       fail(e);
@@ -847,7 +880,8 @@ const cli = (yaggs || require('./yaggs-fallback').buildYaggsFallback(_pkg))({
       const eq = a.indexOf('=');
       const name = eq >= 0 ? a.slice(2, eq) : a.slice(2);
       if (!allowedLong.has(name)) {
-        console.error(`Unknown option: --${name}. Run 'jsql --help' for the list of options.`);
+        const hint = suggestFlag(name, allowedLong);
+        console.error(`Unknown option: --${name}${hint ? `（是否想用 --${hint}？）` : ''}. Run 'jsql --help' for the list of options.`);
         process.exit(1);
       }
     } else if (a.startsWith('-') && a.length > 1) {

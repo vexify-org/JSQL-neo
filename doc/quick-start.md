@@ -6,7 +6,7 @@
 
 ```bash
 npm install jsql-neo
-npx jsql-neo --version   # jsql-neo v6.11.1
+npx jsql-neo --version   # 6.11.1（裸版本号，与 `jsql version` 输出一致）
 ```
 
 ## 三行代码

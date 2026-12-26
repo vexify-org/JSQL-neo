@@ -170,6 +170,29 @@ jsql version
 # 6.11.1
 ```
 
+## server — 后台常驻服务（start / stop / status）
+
+`jsql server` 以 detached 子进程方式在后台运行 MySQL 兼容协议服务（多协议嗅探同 `serve`），并支持查看状态与停止。
+
+```bash
+jsql server start --port 3828 --no-auth --data-dir ./srvdata
+# jsql server started (pid 7580, 127.0.0.1:3828, dataDir: .../srvdata). Log: ~/.jsql/server.log
+jsql server status
+# jsql server is running (pid 7580).
+#   127.0.0.1:3828 listening
+jsql server stop
+# jsql server stopped (pid 7580).
+jsql server status
+# jsql server is not running.   （退出码 1）
+```
+
+- 状态/日志文件：`~/.jsql/server.pid`（PID + 启动令牌）、`~/.jsql/server.json`（启动配置）、`~/.jsql/server.log`（子进程日志）。
+- 选项：`--port/-p`（默认 3306）、`--host`（默认 127.0.0.1）、`--data-dir/-d`（默认内存）、
+  `--auth/-a user:password[:db1,db2]`（可重复）、`--no-auth`（仅本地开发）、`--config <json>`。
+- 退出码：`start` / `stop` 成功为 0；`status` 运行中为 0、未运行为 1（便于脚本/CI 判活，语义同 `systemctl status`）；
+  缺少或写错 action（如 `jsql server`、`jsql server reboot`）时打印用法并以 1 退出。
+- `jsql server --help` 或 description 中的用法为 `jsql server <start|stop|status>`。
+
 ## 通用选项
 
 | 选项 | 说明 |
