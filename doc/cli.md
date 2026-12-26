@@ -63,7 +63,7 @@ jsql star --token-check      # 用 GITHUB_TOKEN / gh 直接查 API，不开浏�
 jsql star --reset            # 清除已确认状态
 jsql update                  # 检查/安装新版本
 jsql update --check          # 只看不装
-jsql update --dry-run        # 打印将要执行的命令
+jsql update --dry-run        # 打印将要执行的命令（离线 JSQL_OFFLINE=1 也可用，退出码 0）
 ```
 
 是否 star 过只以本地 `~/.jsqlmr` 为准（可用 `JSQL_MR_PATH` 覆盖）。
@@ -87,7 +87,7 @@ jsql serve --port 3306 --mysql-only      # 只提供 MySQL 协议（旧行为）
 | `--data-dir` | 数据库存储目录 |
 | `--no-auth` | 允许无认证连接 |
 | `--log` | 把执行的查询打到 stdout |
-| `--mysql-only` | 只启动 MySQL Wire Protocol，不做协议嗅探 |
+| `--mysql-only` | 只启动 MySQL Wire Protocol，不做协议嗅探；PG/Mongo/Redis 客户端误连时服务端回对应协议的可读错误（PG `08P01` / Mongo OP_MSG error / Redis `-ERR`）并关闭连接 |
 
 ```bash
 mysql -h 127.0.0.1 -P 3306 -u root
@@ -126,7 +126,8 @@ jsql bench --rows 10000 --iterations 100    # 内置基准
 ```
 
 > `jsql ui` 只监听回环地址时，浏览器同源页面可直接查询；加 `--auth-token <token>` 后，
-> 所有 `/api/*` 请求需带 `Authorization: Bearer <token>`。
+> 所有 `/api/*` 请求需带 `Authorization: Bearer <token>`。内置控制台收到 401 后会显示
+> token 输入条（仅保存在本机 `localStorage`），之后请求自动附带 Bearer 头。
 
 ## export / import — 数据迁移
 
