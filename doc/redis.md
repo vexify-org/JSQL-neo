@@ -54,7 +54,7 @@ await redis.quit();
 
 ### 通用命令
 
-`PING [msg]`、`SELECT idx`、`AUTH user pass`、`ECHO msg`、`QUIT`、`INFO [section]`、`KEYS pattern`、`DBSIZE`、`FLUSHDB`/`FLUSHALL`、`TYPE key`、`EXPIRE key sec`、`TTL key`、`PERSIST key`。
+`PING [msg]`、`SELECT idx`、`AUTH user pass`、`ECHO msg`、`QUIT`、`INFO [section]`、`KEYS pattern`、`DBSIZE`、`FLUSHDB`/`FLUSHALL`、`TYPE key`、`EXPIRE key sec`（先校验秒数为严格正整数：键不存在时非法秒数同样报 `ERR value is not an integer or out of range`）、`TTL key`、`PERSIST key`。
 
 ### String
 
@@ -131,6 +131,7 @@ redis-cli -p 6379 ZREVRANGE leaderboard 0 2 WITHSCORES
 ## TTL 与持久化
 
 - `SET ... EX/PX` 和 `EXPIRE` 命令均支持；过期键采用惰性删除（访问时清理）
+- 内联（telnet/nc）文本协议与 `redis-cli` 一致支持反斜杠转义：`SET k a\ b` 写入 `a b`，`\"`、`\\` 同理
 - `TTL key` 返回剩余秒数；`-1` = 无过期时间，`-2` = 键不存在
 - Redis 命名空间随引擎快照一起持久化（`stop()` 时保存，重启后完整恢复）
 - 多参数命令（`MSET`、`ZADD` 等）原子提交
