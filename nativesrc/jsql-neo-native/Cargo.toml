@@ -14,7 +14,7 @@ serde_json = "1"
 # ELF 字节码引擎：mmap 零拷贝 + Cranelift 原生代码生成
 memmap2 = "0.9"
 cranelift-codegen = "0.116"
-cranelift-frontend = "0.116"
+cranelift-frontend = "0.138"
 cranelift-jit = "0.116"
 cranelift-module = "0.116"
 cranelift-native = "0.137"
