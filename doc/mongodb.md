@@ -111,7 +111,7 @@ const r = await coll.findOneAndUpdate(
 | `$elemMatch` | 数组元素匹配 | `{ scores: { $elemMatch: { $gte: 90 } } }` |
 | `$all` / `$mod` | 数组包含 / 取模 | `{ tags: { $all: ['a','b'] } }` |
 
-**更新操作符：** `$set` `$unset` `$inc` `$push` `$addToSet` `$pull` `$rename` `$mul`
+**更新操作符：** `$set` `$unset` `$inc` `$push` `$addToSet` `$pull` `$rename` `$mul` `$setOnInsert`（仅 upsert 插入分支生效，命中已有文档时忽略）
 
 ```js
 await coll.find({
@@ -132,7 +132,7 @@ await coll.find({
 | `$limit` / `$skip` | 分页 |
 | `$sort` | 排序（1/-1，多字段） |
 | `$project` | 投影 / 派生字段 |
-| `$unwind` | 展开数组（preserveNullAndEmptyArrays） |
+| `$unwind` | 展开数组（preserveNullAndEmptyArrays、includeArrayIndex；标量字段按单元素数组处理，下标为 0） |
 | `$group` | 分组聚合（`$sum $avg $min $max $first $last`） |
 | `$lookup` | 跨集合 left-join |
 | `$addFields` | 添加字段 |
@@ -160,4 +160,4 @@ A: 基本 CRUD 可用。驱动管理的特性（如自动 `_id` ObjectId）需�
 
 **Q: 多文档事务？**
 
-A: 不支持 — 返回明确的 "transactions not supported" 错误。单文档和单集合操作是原子的。
+A: 不支持 — 控制命令（`startTransaction`/`commitTransaction`/`abortTransaction`/`startSession`）以及带 `txnNumber` 的会话级写入（含官方驱动 `session.withTransaction()` 发出的请求）都会返回 `IllegalOperation(20)` / "transactions not supported"，写入不会落库。单文档和单集合操作是原子的。
