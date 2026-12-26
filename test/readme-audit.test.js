@@ -184,12 +184,12 @@ async function main() {
       JSON.stringify(await rowsOf(`SELECT id FROM tbl WHERE meta @> '{"addr":{"city":"SH"}}'`)) === '[[1]]');
     ok("'{...}' <@ meta 被包含",
       JSON.stringify(await rowsOf(`SELECT id FROM tbl WHERE '{"name":"Bob"}' <@ meta`)) === '[[2]]');
-    ok("meta#>'{addr,city}' 路径",
-      JSON.stringify(await rowsOf("SELECT meta#>'{addr,city}' AS x FROM tbl WHERE id = 1")) === '[["SH"]]');
+    ok("meta#>'{addr,city}' 路径（原始 JSON，字符串带引号）",
+      JSON.stringify(await rowsOf("SELECT meta#>'{addr,city}' AS x FROM tbl WHERE id = 1")) === '[["\\"SH\\""]]');
     ok("meta#>>'{addr,city}' 路径文本",
       JSON.stringify(await rowsOf("SELECT meta#>>'{addr,city}' AS x FROM tbl WHERE id = 1")) === '[["SH"]]');
-    ok("meta#>'{tags,0}' 路径含下标",
-      JSON.stringify(await rowsOf("SELECT meta#>'{tags,0}' AS x FROM tbl WHERE id = 1")) === '[["x"]]');
+    ok("meta#>'{tags,0}' 路径含下标（原始 JSON，字符串带引号）",
+      JSON.stringify(await rowsOf("SELECT meta#>'{tags,0}' AS x FROM tbl WHERE id = 1")) === '[["\\"x\\""]]');
     // JSON 键存在 ? / ?| / ?&
     ok("meta ? 'name'", JSON.stringify(await rowsOf("SELECT id FROM tbl WHERE meta ? 'name'")) === '[[1],[2]]');
     ok("meta ? 'nope'（不存在）",
