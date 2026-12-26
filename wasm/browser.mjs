@@ -331,10 +331,31 @@ export class JSQL {
   }
 
   async start() {
-    await init();
+    await this._initWasm();
     jsql_reset();
     this._runHooks('onStart', []);
     this._emit('start', {});
+  }
+
+  // audit17 U1-10：browser.mjs 在 Node 下也能初始化 —— Node 的 fetch 不支持 file://，
+  // 默认 init() 会对 file URL 抛 "fetch failed"；这里用 fs 读 wasm 字节直接实例化。
+  // 浏览器环境保持原来的 fetch/流式实例化路径。
+  async _initWasm() {
+    const isNode = typeof process !== 'undefined' && process.versions && process.versions.node;
+    if (!isNode) { await init(); return; }
+    try {
+      const fs = await import('node:fs');
+      const { fileURLToPath } = await import('node:url');
+      const wasmPath = fileURLToPath(new URL('./jsql_neo_wasm_bg.wasm', import.meta.url));
+      await init({ module_or_path: fs.readFileSync(wasmPath) });
+    } catch (e) {
+      const err = new Error(
+        `jsql-neo wasm/browser.mjs: 在 Node 下加载 wasm 失败（${e && e.message}）。` +
+        `Node 环境推荐使用主入口 require('jsql-neo')；browser.mjs 仅面向浏览器/打包器场景。`
+      );
+      err.cause = e;
+      throw err;
+    }
   }
 
   _pkOf(table) {
