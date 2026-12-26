@@ -121,3 +121,9 @@ A: `\dt` 依赖 `pg_class` 元数据，请直接使用 SQL：
 ```sql
 SELECT * FROM information_schema.tables;
 ```
+
+## 数据库级语句限制
+
+内置 `Database` 引擎是单库实例，经 PG 协议执行 `CREATE DATABASE` / `DROP DATABASE` 时返回
+SQLSTATE `0A000`（`feature_not_supported`），错误消息明确说明引擎不支持；需要多库管理时请用
+`jsql serve --data-dir`（MySQL/PG 共享目录库）或 `CREATE DATABASE` 对应的 MySQL 协议路径。
