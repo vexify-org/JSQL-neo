@@ -138,7 +138,7 @@ const closeDb = (db) => { if (db.close) db.close(); else if (db.stop) db.stop();
     const r = await exec(db, 'SELECT u.name, o.* FROM users u JOIN orders o ON u.id=o.user_id LIMIT 1');
     assert(!isErr(r), '不应报错: ' + (isErr(r) && r.__error.message));
     assert.deepStrictEqual(r.columns, ['name', 'id', 'user_id', 'amount', 'status']);
-    assert.deepStrictEqual(r.rows[0], ['Alice', 1, 1, 100.5, 'paid']);
+    assert.deepStrictEqual(r.rows[0], ['Alice', 1, 1, '100.50', 'paid']); // audit17 U8-07: DECIMAL(10,2) 固定两位小数输出
     const s = await exec(db, 'SELECT * FROM orders LIMIT 1');
     assert.deepStrictEqual(s.columns, ['id', 'user_id', 'amount', 'status']);
     closeDb(db);
