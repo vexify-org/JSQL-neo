@@ -1,6 +1,6 @@
 # Redis 协议支持
 
-> 对应版本 **v6.10.5**。
+> 对应版本 **v6.11.1**。
 
 JSQL-NEO 内置完整的 Redis RESP2 协议兼容层，支持主流 Redis 客户端直连，数据与其他协议（MySQL / PostgreSQL / MongoDB）共享同一个引擎实例。
 
@@ -54,7 +54,7 @@ await redis.quit();
 
 ### 通用命令
 
-`PING [msg]`、`SELECT idx`、`AUTH user pass`、`ECHO msg`、`QUIT`、`INFO [section]`、`KEYS pattern`、`DBSIZE`、`FLUSHDB`/`FLUSHALL`、`TYPE key`、`EXPIRE key sec`、`TTL key`、`PERSIST key`。
+`PING [msg]`、`SELECT idx`、`AUTH user pass`、`ECHO msg`、`QUIT`、`INFO [section]`（未知 section 回空 bulk；keyspace 的 `expires` 统计带 TTL 的键数）、`KEYS pattern`、`DBSIZE`、`FLUSHDB`/`FLUSHALL`、`TYPE key`、`EXPIRE key sec`、`TTL key`、`PERSIST key`。
 
 ### String
 
@@ -131,6 +131,7 @@ redis-cli -p 6379 ZREVRANGE leaderboard 0 2 WITHSCORES
 ## TTL 与持久化
 
 - `SET ... EX/PX` 和 `EXPIRE` 命令均支持；过期键采用惰性删除（访问时清理）
+- 客户端/GUI 兼容命令：`CONFIG GET`（maxmemory/timeout/databases/save 等占位配置）、`COMMAND` / `COMMAND COUNT` / `COMMAND DOCS`、`ROLE`（回 `master` 占位）；`HELLO`/`CLIENT SETINFO` 由 #804 提供
 - `TTL key` 返回剩余秒数；`-1` = 无过期时间，`-2` = 键不存在
 - Redis 命名空间随引擎快照一起持久化（`stop()` 时保存，重启后完整恢复）
 - 多参数命令（`MSET`、`ZADD` 等）原子提交

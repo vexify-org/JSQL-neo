@@ -603,7 +603,12 @@ const cli = (yaggs || require('./yaggs-fallback').buildYaggsFallback(_pkg))({
     sub.option('log', { type: 'boolean', description: 'Log commands to stdout' });
   }, (argv) => {
     let listenPort;
-    try { listenPort = parseListenPort(argv.port, 'port'); }
+    try {
+      // audit17 U6-04：与 serve 统一口径，未在本命令声明的旗标（如 --no-auth）直接拒绝；
+      // 此前全局 allowedLong 因 serve 声明了 no-auth 而放行，redis 静默忽略。
+      rejectUnknownFlags(['port', 'p', 'host', 'data-dir', 'auth', 'log', 'help', 'h']);
+      listenPort = parseListenPort(argv.port, 'port');
+    }
     catch (e) { console.error('Error: ' + e.message); process.exit(1); return; }
     const { createRedisServer } = require('../lib/redis_server');
     const srv = createRedisServer({
