@@ -419,6 +419,7 @@ const cli = (yaggs || require('./yaggs-fallback').buildYaggsFallback(_pkg))({
     };
     if (mysqlOnly) {
       const { createMysqlServer } = require('../lib/mysql_server');
+      options.rejectForeignProtocols = true;
       const srv = createMysqlServer(options);
       srv.listen();
       console.log(`jsql-neo MySQL server on ${options.host}:${options.port}${options.dataDir ? ' (data: ' + options.dataDir + ')' : ' (in-memory)'}`);
@@ -576,7 +577,7 @@ const cli = (yaggs || require('./yaggs-fallback').buildYaggsFallback(_pkg))({
         }
       }
       // #489：优雅关闭 web UI（含其缓存的引擎实例）。
-      const shutdown = () => { ui.stop(); process.exit(0); };
+      const shutdown = () => { Promise.resolve(ui.stop()).catch(() => {}).then(() => process.exit(0)); };
       process.once('SIGINT', shutdown);
       process.once('SIGTERM', shutdown);
       setInterval(() => {}, 1 << 30);
