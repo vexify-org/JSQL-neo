@@ -93,7 +93,7 @@ const eq = (a, b) => JSON.stringify(a) === JSON.stringify(b);
   await q('CREATE TABLE j (id INT PRIMARY KEY, d TEXT)');
   await q(`INSERT INTO j VALUES (1,'{"name":"ann","n":5,"addr":{"city":"SH"},"arr":[10,20]}')`);
   ok("d->>'$.name'（文档里的写法）", await one("SELECT d->>'$.name' FROM j") === 'ann');
-  ok("d->'$.name'", await one("SELECT d->'$.name' FROM j") === 'ann');
+  ok("d->'$.name' 返回原始 JSON（字符串带引号）", await one("SELECT d->'$.name' FROM j") === '"ann"');
   ok("d->>'$.n' 数字转文本", await one("SELECT d->>'$.n' FROM j") === '5');
   ok("d->'$.n' 保留数字类型", await one("SELECT d->'$.n' FROM j") === 5);
   ok("d->>'$.addr.city' 嵌套", await one("SELECT d->>'$.addr.city' FROM j") === 'SH');
@@ -102,8 +102,8 @@ const eq = (a, b) => JSON.stringify(a) === JSON.stringify(b);
   ok("d->>'$.nope' 不存在 → null", await one("SELECT d->>'$.nope' FROM j") === null);
   ok("纯键名写法不受影响 d->>'name'", await one("SELECT d->>'name' FROM j") === 'ann');
   ok("链式 d->'addr'->>'city'", await one("SELECT d->'addr'->>'city' FROM j") === 'SH');
-  ok('JSON_EXTRACT 未受影响',
-    await one("SELECT JSON_EXTRACT(d,'$.addr.city') FROM j") === 'SH');
+  ok('JSON_EXTRACT 返回原始 JSON（字符串带引号）',
+    await one("SELECT JSON_EXTRACT(d,'$.addr.city') FROM j") === '"SH"');
   ok("JSON_EXTRACT '$' 取根", eq(await one("SELECT JSON_EXTRACT('{\"a\":1}','$')"), { a: 1 }));
 
   console.log('\n--- 补齐的标量函数 ---');
