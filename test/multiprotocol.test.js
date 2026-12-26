@@ -154,7 +154,7 @@ async function main() {
 
   console.log('\n--- idleProtocol 兜底 ---');
   {
-    const redisIdle = createMultiServer({ port: 0, host: '127.0.0.1', idleProtocol: 'redis' });
+    const redisIdle = createMultiServer({ port: 0, host: '127.0.0.1', idleProtocol: 'redis', noAuth: true });
     await new Promise((r) => redisIdle.listen(r));
     const s = await connect(redisIdle.address.port);
     // 不主动发包：按 idleProtocol 走 Redis，随后发 PING 必须能回
