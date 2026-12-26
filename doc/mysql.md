@@ -78,6 +78,11 @@ SELECT TABLE_NAME, TABLE_ROWS FROM information_schema.tables WHERE TABLE_SCHEMA 
 | 多语句批处理 | 分号分隔的批量语句 | `CREATE TABLE ...; INSERT ...; SELECT ...` |
 | `IFNULL` / `GROUP_CONCAT` | MySQL 风格函数 | `SELECT GROUP_CONCAT(name) FROM users` |
 
+## JSON 列与参数绑定
+
+- **写入必须是合法 JSON 文本。** 使用 `mysql2` 的 `query(sql, values)` / `execute(sql, values)` 绑定参数时，驱动的参数转义会把 JS 对象转成字符串 `'[object Object]'`（服务端随后按非法 JSON 回 `1292`）。请先 `JSON.stringify(obj)` 再作为参数传入，或直接写 JSON 字符串字面量；例如 `conn.query('INSERT INTO t (js) VALUES (?)', [JSON.stringify({ name: 'A', n: 3 })])`。
+- **读回口径。** 服务端按 `JSON` 列类型下发 JSON 文本，`mysql2` 默认将其解析为 JS 对象（MySQL 8 标准行为）；需要原始文本可在连接配置里传 `jsonStrings: true`。因此写入口径是「JSON 文本字符串」，读回是「JS 对象」，与服务端直连 API（`executeSQL(..., [{ name: 'A' }])` 会序列化为 JSON 入库）保持一致，不再因驱动转义差异误报 `1292`。
+
 ## FAQ
 
 **Q: MySQL 客户端在握手前会等待约 200ms？**
