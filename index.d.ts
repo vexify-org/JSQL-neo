@@ -244,10 +244,13 @@ declare namespace JSQLNeo {
     normalizeSchema(schema: Record<string, unknown>): Record<string, unknown>;
     parseCSV(text: string): string[][];
     toCSV(rows: Record<string, unknown>[], columns?: string[]): string;
-    exportTableToJSON(db: unknown, table: string): { schema: unknown; rows: unknown[] };
-    exportAllToJSON(db: unknown): Record<string, unknown>;
+    /** 异步：返回 Promise，调用方必须 await。 */
+    exportTableToJSON(db: unknown, table: string): Promise<{ table: string; schema: unknown; rows: unknown[] }>;
+    /** 异步：返回 Promise，调用方必须 await。 */
+    exportAllToJSON(db: unknown): Promise<Record<string, unknown>>;
     importFromJSON(db: unknown, data: Record<string, unknown>): Promise<MigrateResult>;
-    exportTableToCSV(db: unknown, table: string): string;
+    /** 异步：返回 Promise，调用方必须 await。 */
+    exportTableToCSV(db: unknown, table: string): Promise<string>;
     importFromCSV(db: unknown, table: string, csv: string, opts?: { schema?: unknown }): Promise<MigrateResult>;
     importDump(db: unknown, sql: string, opts?: { strict?: boolean }): Promise<MigrateResult>;
     importDumpFile(db: unknown, file: string, opts?: { strict?: boolean }): Promise<MigrateResult>;
@@ -255,10 +258,13 @@ declare namespace JSQLNeo {
   }
 
   export const migrate: MigrateTools;
-  export function exportTableToJSON(db: unknown, table: string): { schema: unknown; rows: unknown[] };
-  export function exportAllToJSON(db: unknown): Record<string, unknown>;
+  /** 异步：返回 Promise，调用方必须 await。 */
+  export function exportTableToJSON(db: unknown, table: string): Promise<{ table: string; schema: unknown; rows: unknown[] }>;
+  /** 异步：返回 Promise，调用方必须 await。 */
+  export function exportAllToJSON(db: unknown): Promise<Record<string, unknown>>;
   export function importFromJSON(db: unknown, data: Record<string, unknown>): Promise<MigrateResult>;
-  export function exportTableToCSV(db: unknown, table: string): string;
+  /** 异步：返回 Promise，调用方必须 await。 */
+  export function exportTableToCSV(db: unknown, table: string): Promise<string>;
   export function importFromCSV(db: unknown, table: string, csv: string, opts?: { schema?: unknown }): Promise<MigrateResult>;
   export function importDump(db: unknown, sql: string, opts?: { strict?: boolean }): Promise<MigrateResult>;
   export function importDumpFile(db: unknown, file: string, opts?: { strict?: boolean }): Promise<MigrateResult>;
@@ -401,47 +407,99 @@ declare namespace JSQLNeo {
     constructor(filePath?: string, options?: DatabaseOptions);
     createTable(name: string, schema: Schema): Promise<unknown>;
     insert(table: string, data: Record<string, unknown>): Promise<unknown>;
+    insertMany(table: string, rows: Record<string, unknown>[]): Promise<Row[]>;
     /** 轻量持久化屏障：只 fsync 已写入的 WAL 记录，不写全量快照。 */
     syncWAL(): this;
     find(table: string, filter?: Record<string, unknown>): Promise<Row[]>;
+    findById(table: string, id: unknown): Promise<Row | null>;
+    findByIds(table: string, ids: unknown[]): Promise<Row[]>;
     exists(table: string, filter?: Record<string, unknown>): boolean;
+    hasTable(name: string): boolean;
     prepare(sql: string): PreparedStatement;
     query(sql: string, paramsOrOpts?: unknown[] | SQLOptions, opts?: SQLOptions): Promise<SQLResult>;
     update(table: string, filter: Record<string, unknown>, data: Record<string, unknown>): Promise<number>;
-    removeWhere(table: string, filter: Record<string, unknown>): Promise<number>;
+    updateById(table: string, id: unknown, data: Record<string, unknown>): Promise<WriteResult>;
+    /** 按条件删除，运行时返回 `{ ok, count }`。 */
+    removeWhere(table: string, filter: Record<string, unknown>): Promise<{ ok: boolean; count: number }>;
+    removeById(table: string, id: unknown): Promise<WriteResult>;
     /** 按条件硬删除（nedb 语义），返回 { ok, count } */
     remove(table: string, filter: Record<string, unknown>, options?: RemoveOptions): Promise<{ ok: boolean; count: number }>;
     /** 按条件软删除（标记 `_deleted`），默认不可见、可恢复，返回 { ok, count } */
     softDelete(table: string, filter: Record<string, unknown>, options?: RemoveOptions): Promise<{ ok: boolean; count: number }>;
+    /** 按条件物理清除已软删除的行，返回删除行数。 */
+    purgeWhere(table: string, filter: Record<string, unknown>): Promise<number>;
+    /** SQL 风格按条件删除（等价于 `DELETE FROM ... WHERE ...`），返回删除行数。 */
+    delete(table: string, filter: Record<string, unknown>, options?: Record<string, unknown>): Promise<number>;
+    truncate(table: string): number;
     count(table: string): Promise<number>;
     getTables(): Promise<string[]>;
     dropTable(name: string): Promise<void>;
+    renameTable(oldName: string, newName: string): Promise<void>;
     getTableSchema(name: string): Promise<Schema | null>;
+    /** 写入当前数据目录快照（同步）。 */
+    save(): void;
+    backup(filePath: string, options?: Record<string, unknown>): unknown;
+    restore(filePath: string): unknown;
+    /** 导出全库行数据：`{ [table]: rows }`（同步）。 */
+    export(options?: Record<string, unknown>): Record<string, Row[]>;
+    import(data: Record<string, unknown>): unknown;
+    flush(): Promise<void>;
+    close(): void;
+    start(): Promise<void>;
+    stop(): Promise<void>;
+    stats(): Record<string, unknown>;
+    hasActiveTx(): boolean;
+    begin(): unknown;
+    commit(): unknown;
+    rollback(): unknown;
+    /** 事务模式（异步）：beginTx/commitTx/rollbackTx。 */
+    beginTx(): Promise<unknown>;
+    commitTx(): Promise<unknown>;
+    rollbackTx(): Promise<unknown>;
     use(plugin: JSQLPlugin | string | ((db: Database) => void), opts?: Record<string, unknown>): this;
   }
 
   export class Table {
     constructor(name: string, schema: Schema, db?: unknown);
-    insert(data: Record<string, unknown>): Promise<unknown>;
-    find(filter?: Record<string, unknown>): Promise<Row[]>;
+    insert(data: Record<string, unknown>): Row;
+    insertMany(rows: Record<string, unknown>[]): Row[];
+    upsert(data: Record<string, unknown>): Row;
+    find(filter?: Record<string, unknown>): Row[];
+    findOne(filter?: Record<string, unknown>): Row | null;
+    findById(id: unknown): Row | null;
+    findAll(): Row[];
     exists(filter?: Record<string, unknown>): boolean;
-    updateById(id: number | string, data: Record<string, unknown>): Promise<unknown>;
-    removeById(id: number | string): Promise<unknown>;
-    count(): Promise<number>;
+    updateById(id: number | string, data: Record<string, unknown>): number;
+    removeById(id: number | string): number;
+    count(filter?: Record<string, unknown>): number;
+    where(conditions: Record<string, unknown>): unknown;
+    update(query: Record<string, unknown>, updates: Record<string, unknown>, opts?: Record<string, unknown>): unknown;
+    remove(query?: Record<string, unknown>): unknown;
+    describe(): { name: string; columns: Record<string, unknown>; primaryKey: string | null; rowCount: number; [key: string]: unknown };
+    /** 返回表内全部行（与 `find({})` 同口径）。 */
+    toJSON(): Row[];
+    createIndex(field: string, opts?: Record<string, unknown>): unknown;
+    dropIndex(field: string): unknown;
   }
 
   export class Query {
     constructor(table: unknown);
+    select(fields: string[] | string): this;
     where(conditions: Record<string, unknown>): this;
     orderBy(field: string, dir?: 'asc' | 'desc'): this;
+    orderByDesc(field: string): this;
     limit(n: number): this;
     offset(n: number): this;
+    paginate(page: number, pageSize: number): this;
+    distinct(): this;
+    groupBy(fields: string[] | string): this;
+    having(expr: unknown): this;
     get(): Row[];
     first(): Row | null;
     exists(): boolean;
     count(): number;
-    exec(): Promise<Row[]>;
-    then(resolve: (rows: Row[]) => unknown, reject?: (err: Error) => unknown): Promise<unknown>;
+    /** 返回等价的 SQL 字符串（调试用）。 */
+    toSQL(): string;
   }
 
   export class BTree {
