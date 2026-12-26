@@ -384,14 +384,14 @@ const cli = (yaggs || require('./yaggs-fallback').buildYaggsFallback(_pkg))({
   .command('serve', 'Run the multi-protocol server (MySQL / PostgreSQL / MongoDB / Redis on one port)', (sub) => {
     sub.option('port', { alias: ['p'], type: 'number', description: 'Listen port (default 3306)' });
     sub.option('host', { type: 'string', description: 'Listen host (default 127.0.0.1)' });
-    sub.option('data-dir', { type: 'string', description: 'Directory to store databases' });
+    sub.option('data-dir', { alias: ['d'], type: 'string', description: 'Directory to store databases' });
     sub.option('no-auth', { type: 'boolean', description: 'Allow connections without authentication' });
     sub.option('log', { type: 'boolean', description: 'Log queries to stdout' });
     sub.option('mysql-only', { type: 'boolean', description: 'Serve the MySQL wire protocol only' });
   }, async (argv) => {
     let port;
     try {
-      rejectUnknownFlags(['port', 'p', 'host', 'data-dir', 'no-auth', 'log', 'mysql-only', 'help', 'h', 'json']);
+      rejectUnknownFlags(['port', 'p', 'host', 'data-dir', 'd', 'no-auth', 'log', 'mysql-only', 'help', 'h', 'json']);
       port = parseListenPort(argv.port, 'port');
     }
     catch (e) { console.error('Error: ' + e.message); process.exit(1); return; }
@@ -501,7 +501,7 @@ const cli = (yaggs || require('./yaggs-fallback').buildYaggsFallback(_pkg))({
     sub.option('n', { type: 'number', description: 'Number of rows (alias of --rows, default 10000)' });
     sub.option('rows', { type: 'number', description: 'Number of rows to insert (default 10000)' });
     sub.option('iterations', { type: 'number', description: 'Number of query rounds (default 100)' });
-    sub.option('data-dir', { type: 'string', description: 'Data directory (default :memory:)' });
+    sub.option('data-dir', { alias: ['d'], type: 'string', description: 'Data directory (default :memory:)' });
     sub.option('json', { type: 'boolean', description: 'Output as JSON' });
   }, async (argv) => {
     // #188：回退解析器不做类型强转，数值选项在这里归一。
@@ -545,7 +545,7 @@ const cli = (yaggs || require('./yaggs-fallback').buildYaggsFallback(_pkg))({
   .command('ui', 'Serve the built-in web management console', (sub) => {
     sub.option('port', { alias: ['p'], type: 'number', description: 'HTTP port (default 8080)' });
     sub.option('host', { type: 'string', description: 'Listen host (default 127.0.0.1)' });
-    sub.option('data-dir', { type: 'string', description: 'Directory containing *.json databases (default .)' });
+    sub.option('data-dir', { alias: ['d'], type: 'string', description: 'Directory containing *.json databases (default .)' });
     sub.option('auth-token', { type: 'string', description: 'Require this Bearer token for /api/*' });
     sub.option('readonly', { type: 'boolean', description: 'Never write back to disk' });
   }, async (argv) => {
@@ -598,7 +598,7 @@ const cli = (yaggs || require('./yaggs-fallback').buildYaggsFallback(_pkg))({
   .command('redis', 'Run the Redis-compatible server', (sub) => {
     sub.option('port', { alias: ['p'], type: 'number', description: 'Listen port (default 6379)' });
     sub.option('host', { type: 'string', description: 'Listen host (default 127.0.0.1)' });
-    sub.option('data-dir', { type: 'string', description: 'Directory for data.rdb.json snapshot' });
+    sub.option('data-dir', { alias: ['d'], type: 'string', description: 'Directory for data.rdb.json snapshot' });
     sub.option('auth', { type: 'string', description: 'Require this password for AUTH' });
     sub.option('log', { type: 'boolean', description: 'Log commands to stdout' });
   }, (argv) => {
@@ -611,7 +611,7 @@ const cli = (yaggs || require('./yaggs-fallback').buildYaggsFallback(_pkg))({
       host: argv.host || '127.0.0.1',
       dataDir: argv['data-dir'],
       password: argv.auth || null,
-      onQuery: argv.log ? (c) => console.log('[redis]', c.join(' ')) : null,
+      onQuery: argv.log ? (cmd, args) => console.log('[redis]', [cmd, ...(args || [])].join(' ')) : null,
       onError: (err) => {
         console.error('Error: ' + formatListenError(err, 'port'));
         process.exit(1);
