@@ -138,37 +138,76 @@ async function start(opts = {}) {
   const entry = path.join(__dirname, 'jsql-server');
   const logFd = fs.openSync(LOG_FILE, 'a');
   const token = crypto.randomBytes(16).toString('hex'); // #537：进程身份令牌
+  // 就绪信号：子进程只有真正 bind 成功后才写 ready 文件。仅探测端口连通会把
+  // 已有占用方误判成启动成功（子进程随即 EADDRINUSE 退出、PID 文件残留）。
+  const readyFile = path.join(STATE_DIR, `server.ready.${process.pid}.${Date.now()}.tmp`);
+  try { fs.unlinkSync(readyFile); } catch (_) {}
+  let childExited = false;
   const child = spawn(process.execPath, [entry, '--config', CONF_FILE], {
     detached: true,
     stdio: ['ignore', logFd, logFd],
-    env: Object.assign({}, process.env, { JSQL_SERVER_MAIN: '1', JSQL_SERVER_TOKEN: token }),
+    env: Object.assign({}, process.env, {
+      JSQL_SERVER_MAIN: '1', JSQL_SERVER_TOKEN: token, JSQL_READY_FILE: readyFile,
+    }),
   });
+  child.once('exit', () => { childExited = true; child.__exited = true; });
   child.once('error', err => {
-    fs.closeSync(logFd);
-    throw err;
+    try { fs.closeSync(logFd); } catch (_) {}
+    childExited = true;
   });
   child.unref();
 
   fs.writeFileSync(PID_FILE, JSON.stringify({ pid: child.pid, token }), 'utf8');
 
-  const ready = await waitReady(cfg.port, cfg.host, 5000);
+  const ready = await waitReady(cfg.port, cfg.host, 5000, child, readyFile);
+  try { fs.unlinkSync(readyFile); } catch (_) {}
   if (!ready) {
-    if (isAlive(child.pid)) {
+    if (isAlive(child.pid) && !childExited) {
       try { process.kill(child.pid, 'SIGTERM'); } catch (e) {}
-      fs.unlinkSync(PID_FILE);
+      const killDeadline = Date.now() + 1000;
+      while (Date.now() < killDeadline && isAlive(child.pid)) {
+        await new Promise(r => setTimeout(r, 50));
+      }
     }
-    throw new Error(`server failed to start (see ${LOG_FILE})`);
+    // 只有 PID 文件仍指向本次拉起的子进程时才清理，避免误删后来成功启动的实例。
+    const cur = readPidInfo();
+    if (cur && cur.pid === child.pid) {
+      try { fs.unlinkSync(PID_FILE); } catch (_) {}
+    }
+    let hint = '';
+    try {
+      const lines = fs.readFileSync(LOG_FILE, 'utf8').trim().split(/\r?\n/).filter(Boolean);
+      if (lines.length) hint = ': ' + lines[lines.length - 1];
+    } catch (_) {}
+    throw new Error(`server failed to start${hint} (see ${LOG_FILE})`);
   }
   return `jsql server started (pid ${child.pid}, ${cfg.host}:${cfg.port}, dataDir: ${cfg.dataDir || 'in-memory'}). Log: ${LOG_FILE}`;
 }
 
-function waitReady(port, host, timeoutMs) {
+function waitReady(port, host, timeoutMs, child, readyFile) {
   const deadline = Date.now() + timeoutMs;
   return new Promise(resolve => {
     const tick = async () => {
-      if (await isPortOpen(port, host)) return resolve(true);
+      // 1) 子进程若已退出（端口占用/配置错误），立即失败，不把占用方的端口当就绪。
+      if (child) {
+        if (child.__exited) return resolve(false);
+        let exited = false;
+        try { process.kill(child.pid, 0); } catch (e) { exited = e.code === 'ESRCH'; }
+        if (exited) return resolve(false);
+      }
+      // 2) 只认子进程自己写出的 ready 文件（验证 PID 身份）。
+      if (readyFile) {
+        try {
+          if (fs.existsSync(readyFile)) {
+            const parsed = JSON.parse(fs.readFileSync(readyFile, 'utf8'));
+            if (parsed && parsed.pid === (child && child.pid)) return resolve(true);
+          }
+        } catch (_) { /* 写入中途/半写，下一轮重试 */ }
+      } else if (await isPortOpen(port, host)) {
+        return resolve(true);
+      }
       if (Date.now() > deadline) return resolve(false);
-      setTimeout(tick, 200);
+      setTimeout(tick, 100);
     };
     tick();
   });
