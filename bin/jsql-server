@@ -116,6 +116,15 @@ async function main() {
     const addr = server.address;
     console.log(`[jsql-server] listening on ${options.host}:${addr ? addr.port : options.port} (dataDir: ${options.dataDir || 'in-memory'})`);
     console.log(`[jsql-server] pid ${process.pid}`);
+    // 供 `jsql server start` 确认绑定成功（端口占用时子进程走上面的 err 分支退出，不写此文件）。
+    const readyFile = process.env.JSQL_READY_FILE;
+    if (readyFile) {
+      try {
+        fs.writeFileSync(readyFile, JSON.stringify({
+          pid: process.pid, port: addr && typeof addr.port === 'number' ? addr.port : options.port,
+        }), 'utf8');
+      } catch (_) { /* ready 文件仅作父进程就绪信号，失败不影响服务 */ }
+    }
   });
 }
 
