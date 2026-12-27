@@ -116,6 +116,19 @@ srv.listen(() => console.log('listening on', srv.address.port));
 也可按需单独启动某个协议栈（`createPgServer` / `createMongoServer` /
 `createRedisServer`），各自监听独立端口。
 
+## server — 后台多协议服务
+
+```bash
+jsql server start --port 3306 --data-dir ./data --no-auth
+jsql server status
+jsql server stop
+```
+
+`jsql server start` 以 detached 后台进程运行 `bin/jsql-server`，与 `jsql serve`
+共用 `createMultiServer` 的同一端口四协议嗅探（MySQL / PostgreSQL / MongoDB /
+Redis）；`--port` / `--host` / `--data-dir` / `--no-auth` 与 `--config` 均透传，
+PID 与日志位于 `~/.jsql/`。
+
 ## ui / tui / redis / bench
 
 ```bash

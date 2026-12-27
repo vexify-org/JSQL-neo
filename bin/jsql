@@ -99,6 +99,27 @@ function formatListenError(err, flag) {
 
 const RAW_ARGV = process.argv.slice(2);
 
+// R18-C7：@vexify-org/yaggs 会把与顶层命令同名的位置参数（如 `mod remove` 的
+// `remove`，而顶层 `remove` 是 uninstall 别名）从 argv._ 中跳过，导致 action
+// 被误读成模块名。这里直接按原始 argv 解析 `mod` 之后的位置参数，两套解析器一致。
+function modPositionals() {
+  const out = [];
+  let afterMod = false;
+  for (let i = 0; i < RAW_ARGV.length; i++) {
+    const a = RAW_ARGV[i];
+    if (!afterMod) {
+      if (a === 'mod') afterMod = true;
+      continue;
+    }
+    if (a === '--') continue;
+    if (a === '--address' || a === '-a') { i++; continue; }
+    if (a.startsWith('--address=')) continue;
+    if (a.startsWith('-')) continue;
+    out.push(a);
+  }
+  return out;
+}
+
 const _pkg = require('../package.json');
 
 // ── update / uninstall 命令的实现 ─────────────────────────────
@@ -232,8 +253,9 @@ const cli = (yaggs || require('./yaggs-fallback').buildYaggsFallback(_pkg))({
       description: 'Output as JSON'
     });
   }, (argv) => {
-    const action = argv._[0];
-    const name = argv._[1];
+    const rawPos = modPositionals();
+    const action = rawPos[0] !== undefined ? rawPos[0] : argv._[0];
+    const name = rawPos[1] !== undefined ? rawPos[1] : argv._[1];
     const useJson = !!argv.json;
 
     const fail = (err) => {
@@ -333,6 +355,17 @@ const cli = (yaggs || require('./yaggs-fallback').buildYaggsFallback(_pkg))({
     const fail = (e) => { console.error(`Error: ${e.message}`); process.exitCode = 1; };
     try {
       if (!file) throw new Error('Usage: jsql import <file.sql|.json|.csv> [--db <path>] [--table <name>]');
+      let fileStat = null;
+      try { fileStat = fs.statSync(file); }
+      catch (e) {
+        if (e && e.code === 'ENOENT') {
+          throw new Error(`Import file not found: ${file} (check the path, or pass an existing .sql / .json / .csv file)`);
+        }
+        throw new Error(`Cannot access import file ${file}: ${e.message}`);
+      }
+      if (!fileStat.isFile()) {
+        throw new Error(`Import path is not a file: ${file} (pass a .sql / .json / .csv file, not a directory)`);
+      }
       const db = openDatabase(argv.db || './db.json');
       await db.loadDatabase ? db.loadDatabase() : null;
       const ext = path.extname(file).toLowerCase();
@@ -753,7 +786,7 @@ const cli = (yaggs || require('./yaggs-fallback').buildYaggsFallback(_pkg))({
   .command('version', 'Show version', null, () => {
     console.log(require('../package.json').version);
   })
-  .command('server', 'Run the MySQL-compatible server in background', (sub) => {
+  .command('server', 'Run the multi-protocol server (MySQL/PostgreSQL/MongoDB/Redis) in background', (sub) => {
     sub.option('port', { alias: ['p'], type: 'number', description: 'Listen port (default 3306)' });
     sub.option('host', { type: 'string', description: 'Listen host (default 127.0.0.1)' });
     sub.option('data-dir', { type: 'string', description: 'Directory to store databases (default in-memory)' });
