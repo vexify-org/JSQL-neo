@@ -131,11 +131,8 @@ redis-cli -p 6379 ZREVRANGE leaderboard 0 2 WITHSCORES
 ## TTL 与持久化
 
 - `SET ... EX/PX` 和 `EXPIRE` 命令均支持；过期键采用惰性删除（访问时清理）
-<<<<<<< HEAD
 - 内联（telnet/nc）文本协议与 `redis-cli` 一致支持反斜杠转义：`SET k a\ b` 写入 `a b`，`\"`、`\\` 同理
-=======
 - 客户端/GUI 兼容命令：`CONFIG GET`（maxmemory/timeout/databases/save 等占位配置）、`COMMAND` / `COMMAND COUNT` / `COMMAND DOCS`、`ROLE`（回 `master` 占位）；`HELLO`/`CLIENT SETINFO` 由 #804 提供
->>>>>>> 6b1560d (fix(redis,pg): redis --no-auth 旗标拒绝、INFO section/TTL、CONFIG/COMMAND/ROLE 兼容、文档版本、PG 标量 OID（audit17 pr15）)
 - `TTL key` 返回剩余秒数；`-1` = 无过期时间，`-2` = 键不存在
 - Redis 命名空间随引擎快照一起持久化（`stop()` 时保存，重启后完整恢复）
 - 多参数命令（`MSET`、`ZADD` 等）原子提交

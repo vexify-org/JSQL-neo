@@ -6,7 +6,7 @@
 
 const path = require('path');
 const fs = require('fs');
-const { createMysqlServer } = require('../lib/mysql_server');
+const { createMultiServer } = require('../lib/multiserver');
 
 const USAGE = [
   'Usage: node bin/jsql-server [--config <config.json>]',
@@ -17,6 +17,9 @@ const USAGE = [
   '',
   'Config keys: port (default 3306), host (default 127.0.0.1), dataDir,',
   '  noAuth, maxConnections, idleTimeout, handshakeTimeout, auth, safety.',
+  '',
+  'The background server listens on one port and sniffs MySQL / PostgreSQL /',
+  'MongoDB / Redis protocols (same as `jsql serve`).',
 ].join('\n');
 
 function parseArgs(argv) {
@@ -95,7 +98,7 @@ async function main() {
   if (auth) options.auth = auth;
   if (cfg.onSecurityEvent) options.onSecurityEvent = cfg.onSecurityEvent;
 
-  const server = createMysqlServer(options);
+  const server = createMultiServer(options);
 
   let closing = false;
   const shutdown = (code) => {
@@ -114,7 +117,7 @@ async function main() {
       return;
     }
     const addr = server.address;
-    console.log(`[jsql-server] listening on ${options.host}:${addr ? addr.port : options.port} (dataDir: ${options.dataDir || 'in-memory'})`);
+    console.log(`[jsql-server] listening on ${options.host}:${addr ? addr.port : options.port} (multi-protocol MySQL/PostgreSQL/MongoDB/Redis; dataDir: ${options.dataDir || 'in-memory'})`);
     console.log(`[jsql-server] pid ${process.pid}`);
     // 供 `jsql server start` 确认绑定成功（端口占用时子进程走上面的 err 分支退出，不写此文件）。
     const readyFile = process.env.JSQL_READY_FILE;
