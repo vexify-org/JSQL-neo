@@ -24,6 +24,7 @@
     "./compat/v1": "./lib/compat/v1.js",
     "./compat/v1.js": "./lib/compat/v1.js",
     "./lib/plugins": "./lib/plugins/index.js",
+    "./lib/xql": "./lib/xql/index.js",
     "./lib/*.js": "./lib/*.js",
     "./lib/*": "./lib/*.js",
     "./package.json": "./package.json",

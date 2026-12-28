@@ -669,7 +669,7 @@ const cli = (yaggs || require('./yaggs-fallback').buildYaggsFallback(_pkg))({
     try {
       // audit17 U6-04：与 serve 统一口径，未在本命令声明的旗标（如 --no-auth）直接拒绝；
       // 此前全局 allowedLong 因 serve 声明了 no-auth 而放行，redis 静默忽略。
-      rejectUnknownFlags(['port', 'p', 'host', 'data-dir', 'auth', 'log', 'help', 'h']);
+      rejectUnknownFlags(['port', 'p', 'host', 'data-dir', 'd', 'auth', 'log', 'help', 'h']);
       listenPort = parseListenPort(argv.port, 'port');
     }
     catch (e) { console.error('Error: ' + e.message); process.exit(1); return; }
@@ -821,7 +821,7 @@ const cli = (yaggs || require('./yaggs-fallback').buildYaggsFallback(_pkg))({
   .command('version', 'Show version', null, () => {
     console.log(require('../package.json').version);
   })
-  .command('server', 'Run the multi-protocol server (MySQL/PostgreSQL/MongoDB/Redis) in background', (sub) => {
+  .command('server', 'Run the multi-protocol server (MySQL/PostgreSQL/MongoDB/Redis) in background: jsql server <start|stop|status>', (sub) => {
     sub.option('port', { alias: ['p'], type: 'number', description: 'Listen port (default 3306)' });
     sub.option('host', { type: 'string', description: 'Listen host (default 127.0.0.1)' });
     sub.option('data-dir', { type: 'string', description: 'Directory to store databases (default in-memory)' });
