@@ -34,6 +34,41 @@ function ok(name, cond, extra) {
       console.log('[SKIP] #247 native module present');
     }
   }
+  // 多引擎回退：无原生模块时 JSQL 回退到 DiskFallbackJSQL，对象 API 必须读 _disk 的表元数据
+  {
+    const native = require(path.join(ROOT, 'lib', 'native_client.js'));
+    if (native._DiskFallbackJSQL) {
+      const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'jsql-fallback-api-'));
+      const db = new native._DiskFallbackJSQL({ path: path.join(dir, 'db'), mode: 'disk' });
+      await db.start();
+      await db.createTable('t', { uid: { type: 'integer', primaryKey: true, autoIncrement: true }, name: { type: 'string' } });
+      await db.insert('t', { name: 'a' });
+      let hookCount = 0;
+      db.on('afterInsert', () => { hookCount++; });
+      await db.insert('t', { name: 'b' });
+      ok('fallback hook forwarded to _disk', hookCount === 1, hookCount);
+      const st = await db.stats();
+      ok('fallback stats reports primary key', st.tableStats.t.primaryKey === 'uid', st);
+      const raw = await db.findByIdsRaw('t', [1]);
+      ok('fallback findByIdsRaw reads _disk rows', Array.isArray(raw) && raw.length === 1 && raw[0].name === 'a', raw);
+      const updated = await db.update('t', { uid: 1 }, { name: 'z' });
+      const afterUpdate = await db.findById('t', 1);
+      ok('fallback update() really updates custom-pk row', updated === 1 && afterUpdate.name === 'z', afterUpdate);
+      const removed = await db.removeWhere('t', { name: 'b' });
+      ok('fallback removeWhere() really deletes row', removed.count === 1 && (await db.find('t', {})).length === 1, removed);
+      await db.begin();
+      db.savepoint('s1');
+      await db.insert('t', { name: 'c' });
+      db.rollbackTo('s1');
+      await db.rollback();
+      ok('fallback savepoint works on _disk', db.listSavepoints().length === 0 && (await db.find('t', {})).length === 1);
+      const truncated = await db.truncate('t');
+      ok('fallback truncate() really clears table', truncated === 1 && (await db.find('t', {})).length === 0, truncated);
+      await db.stop();
+    } else {
+      console.log('[SKIP] fallback engine unavailable');
+    }
+  }
   // #295 默认文件锁阻止同路径双实例
   {
     const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'jsql-295-'));
