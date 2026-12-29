@@ -483,9 +483,11 @@ const cli = (yaggs || require('./yaggs-fallback').buildYaggsFallback(_pkg))({
       const { createMysqlServer } = require('../lib/mysql_server');
       options.rejectForeignProtocols = true;
       const srv = createMysqlServer(options);
-      srv.listen();
-      console.log(`jsql-neo MySQL server on ${options.host}:${options.port}${options.dataDir ? ' (data: ' + options.dataDir + ')' : ' (in-memory)'}`);
-      serveAuthHint();
+      // 监听成功后再打印启动行：打印即代表端口可连，避免客户端看到日志却 ECONNREFUSED。
+      srv.listen(() => {
+        console.log(`jsql-neo MySQL server on ${options.host}:${options.port}${options.dataDir ? ' (data: ' + options.dataDir + ')' : ' (in-memory)'}`);
+        serveAuthHint();
+      });
       // #489：常驻分支同样要优雅关闭，与多协议 serve 路径一致。
       const shutdown = () => srv.close(() => process.exit(0));
       process.once('SIGINT', shutdown);
@@ -685,8 +687,10 @@ const cli = (yaggs || require('./yaggs-fallback').buildYaggsFallback(_pkg))({
         process.exit(1);
       },
     });
-    srv.listen();
-    console.log(`jsql-neo Redis server on ${argv.host || '127.0.0.1'}:${listenPort != null ? listenPort : 6379}${argv['data-dir'] ? ' (data: ' + argv['data-dir'] + ')' : ''}`);
+    // 监听成功后再打印启动行（与 serve 一致）：打印即代表端口可连，消除启动竞态。
+    srv.listen(() => {
+      console.log(`jsql-neo Redis server on ${argv.host || '127.0.0.1'}:${listenPort != null ? listenPort : 6379}${argv['data-dir'] ? ' (data: ' + argv['data-dir'] + ')' : ''}`);
+    });
     // #489：优雅关闭 Redis 服务端（含快照落盘）。
     const shutdown = () => { srv.stop(); process.exit(0); };
     process.once('SIGINT', shutdown);
