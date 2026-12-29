@@ -6,6 +6,29 @@ SemVer applies: versions 0.x/3.x-beta are pre-1.0; from 4.0.0 onward the public 
 
 ## [Unreleased]
 
+## [6.11.3] — 2026-12-29
+
+### Added
+
+- **audit17 / round18 批次（19 个修复 PR）**：MySQL / PostgreSQL / MongoDB / Redis / SQL / CLI / 类型 / 存储各层的又一轮系统修复，含
+  - MySQL：字符串主键插入、DECIMAL/BIGINT 精度校验、ENUM 线协议元数据、BINARY/VARBINARY 原始字节、BLOB 字节、隐式主键泄漏、`SHOW GRANTS`、多语句错误上下文、系统变量/状态、1175 安全拦截、客户端警告。
+  - PostgreSQL：`RETURNING` 回传、`SHOW` GUC、`current_database()` / `current_schema()`、`information_schema`、多自增列、28000 鉴权、`BYTEA` 二进制、括号/聚合 `::` 转换。
+  - MongoDB：`$project` 裁剪、聚合表达式求值、位置符 `$` 更新、`$ne: null` 语义、`$setOnInsert`、`txnNumber` 会话写入拦截。
+  - Redis：`HELLO`/`AUTH` 握手、`CLIENT SETINFO`、`QUIT` 豁免、ZSet/辅助命令、`INFO section`/TTL、`CONFIG`/`COMMAND`/`ROLE` 兼容。
+  - SQL / API：索引列存在性校验、`JSON ->` 原始语义、非法日期 NULL、列名大小写不敏感、`RENAME COLUMN` 自增/索引元数据、`DROP UNIQUE INDEX`、`Query.first` / `toSQL`、无 WHERE 告警时机、`CURRENT_USER` / `CURRENT_DATABASE`。
+  - CLI / 存储：`server` 后台多协议、`import` 友好报错、`mod remove`、离线 `update --dry-run`、优雅停止清锁、`-d` 别名、`lib/xql` 子路径导出、`migrate` async 类型声明。
+
+### Fixed
+
+- **SQL**：视图 DML 路由基表、派生表内嵌 CTE、聚合 `FILTER`、行构造器比较（audit15 pr04 / #761）。
+- **wasm**：Node 环境下 wasm 初始化；WAL 主路径说明补齐。
+- **文档**：站点链接统一到 jsql-neo.js.org；npm 搜索描述/关键词/对比表更新；文档版本标注同步到当前版本。
+
+### Changed
+
+- Rust 依赖：cranelift 系列升级至 0.138 / 0.137（codegen / frontend / module / native），`chrono`、`bincode` 3.0、`vite` 6.4.6。
+- 圣诞彩蛋在 CLI / SQL / TUI / Web UI 中默认隐藏。
+
 ## [6.11.1] — 2026-12-23
 
 ### Changed
