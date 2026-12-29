@@ -6,7 +6,7 @@ SemVer applies: versions 0.x/3.x-beta are pre-1.0; from 4.0.0 onward the public 
 
 ## [Unreleased]
 
-## [6.11.3] — 2026-12-29
+## [6.11.4] — 2026-12-29
 
 ### Added
 
@@ -20,14 +20,30 @@ SemVer applies: versions 0.x/3.x-beta are pre-1.0; from 4.0.0 onward the public 
 
 ### Fixed
 
-- **SQL**：视图 DML 路由基表、派生表内嵌 CTE、聚合 `FILTER`、行构造器比较（audit15 pr04 / #761）。
+- **无原生模块时的纯 JS 回退引擎对齐**（`DiskFallbackJSQL` / `WasmJSQL`）：
+  - `updateById` / `removeById` 未命中统一返回 `{ ok:false, error:'not found' }`（不再返回 null）；钩子中止返回 `{ ok:false, error:'aborted' }`（#658）。
+  - 补 `insertColumns` 列式写入（TypedArray / `{offsets,data}` 按 UTF-8 字节偏移展开，保留 BigInt64Array 精度）。
+  - `DiskFallbackJSQL` 目录模式给内部 `Database` 传 `mode`（修复 EISDIR）；`_pkOf` / `_pkAutoIncrement` / `findByIdsRaw` / 保存点族 / `use` / `on` / `runHook` / `plugin` 转发到 `_disk`，自定义主键表的 `update` / `removeWhere` / `truncate` / `stats` 不再静默 0 行（#828）。
 - **wasm**：Node 环境下 wasm 初始化；WAL 主路径说明补齐。
-- **文档**：站点链接统一到 jsql-neo.js.org；npm 搜索描述/关键词/对比表更新；文档版本标注同步到当前版本。
+- **CLI**：`redis` / `serve --mysql-only` 启动行改为监听成功后再打印，消除“日志已出、端口未 bind”的启动竞态（偶发 `ECONNREFUSED`）。
+- **发版元数据**：README 横幅 / `index.js` 版本注释 / CHANGELOG 章节与 `package.json` 对齐，`check:release` 恢复通过。
 
 ### Changed
 
-- Rust 依赖：cranelift 系列升级至 0.138 / 0.137（codegen / frontend / module / native），`chrono`、`bincode` 3.0、`vite` 6.4.6。
+- `cranelift-codegen` 0.116.1 → 0.138.2。
+- 文档：#826 文档版本标注同步；`doc/quick-start.md` 等版本标注更新到当前版本。
+
+## [6.11.3] — 2026-12-27
+
+### Fixed
+
+- **SQL**：视图 DML 路由基表、派生表内嵌 CTE、聚合 `FILTER`、行构造器比较（audit15 pr04 / #761）。
+
+### Changed
+
+- Rust 依赖：`chrono`、`bincode` 3.0、`vite` 6.4.6、`cranelift-native` / `cranelift-frontend` / `cranelift-module`。
 - 圣诞彩蛋在 CLI / SQL / TUI / Web UI 中默认隐藏。
+- 文档：站点链接统一到 jsql-neo.js.org；npm 搜索描述/关键词/对比表更新；文档版本标注同步。
 
 ## [6.11.1] — 2026-12-23
 

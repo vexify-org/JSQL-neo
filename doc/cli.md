@@ -1,6 +1,6 @@
 # CLI 命令
 
-> 对应版本 **v6.11.3**。命令以 `jsql` 表示；本地开发可用 `node bin/jsql`。
+> 对应版本 **v6.11.4**。命令以 `jsql` 表示；本地开发可用 `node bin/jsql`。
 
 ## 快速开始
 
@@ -181,7 +181,7 @@ jsql plugin info <name>
 
 ```bash
 jsql version
-# 6.11.3
+# 6.11.4
 ```
 
 ## server — 后台常驻服务（start / stop / status）

@@ -1,6 +1,6 @@
 {
   "name": "jsql-neo",
-  "version": "6.11.3",
+  "version": "6.11.4",
   "description": "JSQL-NEO — embedded SQL database for Node.js & browser (WASM + Rust): a SQLite alternative with B-Tree indexes, WAL crash recovery, REST API and MySQL/PostgreSQL/MongoDB/Redis wire protocols",
   "main": "index.js",
   "types": "index.d.ts",
