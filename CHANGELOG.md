@@ -6,6 +6,12 @@ SemVer applies: versions 0.x/3.x-beta are pre-1.0; from 4.0.0 onward the public 
 
 ## [Unreleased]
 
+## [6.11.5] — 2026-12-29
+
+### Fixed
+
+- **native 构建依赖回退**：`bincode` 3.0 是占位 crate（`compile_error!("https://xkcd.com/2347/")`），且 cranelift 系列需与 `cranelift-jit 0.116` 同版本；将 `bincode` 回退到 `1.3`、cranelift 系列回退到 `0.116`，修复 v6.11.4 的 native 二进制构建失败（6.11.4 中 cranelift 0.138 的升级不可用，已撤回）。
+
 ## [6.11.4] — 2026-12-29
 
 ### Added
