@@ -95,8 +95,10 @@ function findLocks(dir) {
         await c.query('USE app');
         await c.query('CREATE TABLE IF NOT EXISTS t(id INT PRIMARY KEY, name TEXT)');
         await c.end();
+        // 只有真的连上去建了库，服务端才会为该库建 Database 并产生 .lock；
+        // 驱动缺失时没有客户端连接，跳过「运行中应有 .lock」这一条。
+        assert.ok(findLocks(data).length > 0, '运行中应有 .lock');
       }
-      assert.ok(findLocks(data).length > 0, '运行中应有 .lock');
       const sp = spawnSync(process.execPath, [BIN, 'server', 'stop'], { encoding: 'utf8', env: senv, timeout: 15000 });
       assert.strictEqual(sp.status, 0, 'server stop 失败: ' + sp.stdout + sp.stderr);
       assert.deepStrictEqual(findLocks(data), [], 'server stop 后不应残留 .lock');
