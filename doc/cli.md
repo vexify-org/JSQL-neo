@@ -1,6 +1,6 @@
 # CLI 命令
 
-> 对应版本 **v6.11.1**。命令以 `jsql` 表示；本地开发可用 `node bin/jsql`。
+> 对应版本 **v6.11.3**。命令以 `jsql` 表示；本地开发可用 `node bin/jsql`。
 
 ## 快速开始
 
@@ -63,7 +63,7 @@ jsql star --token-check      # 用 GITHUB_TOKEN / gh 直接查 API，不开浏�
 jsql star --reset            # 清除已确认状态
 jsql update                  # 检查/安装新版本
 jsql update --check          # 只看不装
-jsql update --dry-run        # 打印将要执行的命令
+jsql update --dry-run        # 打印将要执行的命令（离线 JSQL_OFFLINE=1 也可用，退出码 0）
 ```
 
 是否 star 过只以本地 `~/.jsqlmr` 为准（可用 `JSQL_MR_PATH` 覆盖）。
@@ -87,7 +87,7 @@ jsql serve --port 3306 --mysql-only      # 只提供 MySQL 协议（旧行为）
 | `--data-dir` | 数据库存储目录 |
 | `--no-auth` | 允许无认证连接 |
 | `--log` | 把执行的查询打到 stdout |
-| `--mysql-only` | 只启动 MySQL Wire Protocol，不做协议嗅探 |
+| `--mysql-only` | 只启动 MySQL Wire Protocol，不做协议嗅探；PG/Mongo/Redis 客户端误连时服务端回对应协议的可读错误（PG `08P01` / Mongo OP_MSG error / Redis `-ERR`）并关闭连接 |
 
 ```bash
 mysql -h 127.0.0.1 -P 3306 -u root
@@ -116,6 +116,19 @@ srv.listen(() => console.log('listening on', srv.address.port));
 也可按需单独启动某个协议栈（`createPgServer` / `createMongoServer` /
 `createRedisServer`），各自监听独立端口。
 
+## server — 后台多协议服务
+
+```bash
+jsql server start --port 3306 --data-dir ./data --no-auth
+jsql server status
+jsql server stop
+```
+
+`jsql server start` 以 detached 后台进程运行 `bin/jsql-server`，与 `jsql serve`
+共用 `createMultiServer` 的同一端口四协议嗅探（MySQL / PostgreSQL / MongoDB /
+Redis）；`--port` / `--host` / `--data-dir` / `--no-auth` 与 `--config` 均透传，
+PID 与日志位于 `~/.jsql/`。
+
 ## ui / tui / redis / bench
 
 ```bash
@@ -126,7 +139,8 @@ jsql bench --rows 10000 --iterations 100    # 内置基准
 ```
 
 > `jsql ui` 只监听回环地址时，浏览器同源页面可直接查询；加 `--auth-token <token>` 后，
-> 所有 `/api/*` 请求需带 `Authorization: Bearer <token>`。
+> 所有 `/api/*` 请求需带 `Authorization: Bearer <token>`。内置控制台收到 401 后会显示
+> token 输入条（仅保存在本机 `localStorage`），之后请求自动附带 Bearer 头。
 
 ## export / import — 数据迁移
 
@@ -167,8 +181,31 @@ jsql plugin info <name>
 
 ```bash
 jsql version
-# 6.11.1
+# 6.11.3
 ```
+
+## server — 后台常驻服务（start / stop / status）
+
+`jsql server` 以 detached 子进程方式在后台运行 MySQL 兼容协议服务（多协议嗅探同 `serve`），并支持查看状态与停止。
+
+```bash
+jsql server start --port 3828 --no-auth --data-dir ./srvdata
+# jsql server started (pid 7580, 127.0.0.1:3828, dataDir: .../srvdata). Log: ~/.jsql/server.log
+jsql server status
+# jsql server is running (pid 7580).
+#   127.0.0.1:3828 listening
+jsql server stop
+# jsql server stopped (pid 7580).
+jsql server status
+# jsql server is not running.   （退出码 1）
+```
+
+- 状态/日志文件：`~/.jsql/server.pid`（PID + 启动令牌）、`~/.jsql/server.json`（启动配置）、`~/.jsql/server.log`（子进程日志）。
+- 选项：`--port/-p`（默认 3306）、`--host`（默认 127.0.0.1）、`--data-dir/-d`（默认内存）、
+  `--auth/-a user:password[:db1,db2]`（可重复）、`--no-auth`（仅本地开发）、`--config <json>`。
+- 退出码：`start` / `stop` 成功为 0；`status` 运行中为 0、未运行为 1（便于脚本/CI 判活，语义同 `systemctl status`）；
+  缺少或写错 action（如 `jsql server`、`jsql server reboot`）时打印用法并以 1 退出。
+- `jsql server --help` 或 description 中的用法为 `jsql server <start|stop|status>`。
 
 ## 通用选项
 

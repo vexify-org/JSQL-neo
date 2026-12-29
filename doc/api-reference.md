@@ -1,6 +1,6 @@
 # API 参考
 
-> 适用于 **v6.11.1**。
+> 适用于 **v6.11.3**。
 
 ## Database
 
@@ -74,6 +74,10 @@ db.close();                         // 保存并清理定时器
   崩溃时写了一半的尾行会被丢弃。
 - **例外**：`mode: 'hybrid' | 'disk'`（目录存储）和设置了 `encryptKey` 的加密库默认**不**开 WAL
   （WAL 是明文），需要显式传 `wal: true`。传 `wal: false` 则退回旧的「内存态 + 退出时 `save()`」语义。
+- **主路径（legacy 单文件 `new Database(file)`）实际行为**：`autoSaveInterval` 为 0（默认）时每次写后同步 `save()`
+  （写全量快照 + 立即 `_checkpoint()` 清空并删除 `.wal`），因此 `.wal` 帧只瞬时存在、调用返回后不可观测，
+  `walCheckpointOps` / `walSyncInterval` / `syncWAL()` 在该路径不产生额外效果（持久性由同步快照保证）。
+  上述「逐写 WAL 帧」在 `compat/v1` 文件模式路径可观测；主路径需设 `autoSaveInterval > 0` 才会让帧累积到定时器触发。
 
 ```js
 const db = new Database('./data/db.json', { walCheckpointOps: 5000 }); // 更少快照、更长 WAL
@@ -138,7 +142,7 @@ const r = await db.query("SELECT name FROM users");
 
 > `executeSQL` 默认拒绝 SQL 注释（`--`、`#`、`/* */`），需要时传 `{ safety: false }` 或 `{ allowComments: true }`。
 >
-> 自 v6.5.16 起，安全模式默认**单语句**：一次调用的语句条数超过 `maxStatements`（默认 `1`）即拦截；需要一次执行多条语句时显式传 `{ maxStatements: <n> }`，或等价的 `{ allowStacked: true }`。同时拒绝 `DROP TABLE` / `DROP INDEX`，以及无 WHERE 的 `TRUNCATE` / `DELETE` / `UPDATE`（含 `WITH ... DELETE`）。需要写入时显式传 `{ allowWrites: true }`（仅放行写入/DDL；服务端协议层已默认放行写入），或 `{ safety: false }` 关闭全部安全检查。
+> 自 v6.5.16 起，安全模式默认**单语句**：一次调用的语句条数超过 `maxStatements`（默认 `1`）即拦截；需要一次执行多条语句时显式传 `{ maxStatements: <n> }`，或等价的 `{ allowStacked: true }`。同时拒绝 `DROP TABLE` / `DROP INDEX`，以及无 WHERE 的 `TRUNCATE` / `DELETE` / `UPDATE`（含 `WITH ... DELETE`）。需要写入时显式传 `{ allowWrites: true }`（仅放行 `DROP INDEX` 等显式索引/普通写入 DDL；无 WHERE 的全表 `UPDATE`/`DELETE`、`TRUNCATE`、`DROP TABLE` 仍会被破坏性守卫拦截，服务端协议层已默认放行写入），或 `{ safety: false }` 关闭全部安全检查。
 
 ### 链式查询（Query）
 

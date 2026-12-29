@@ -144,7 +144,7 @@ function JSQL(opts) {
 // 保留原型引用习惯（instanceof 链与原 WASM 实现一致）
 JSQL.prototype = WasmClient.JSQL.prototype;
 
-module.exports = {
+const _exports = {
     JSQL,
     // jsql 1.0.0 怀旧兼容层（同步 createTable/dropTable + db.<表名> 属性）
     // 用法：const { Database } = require('jsql-neo/compat/v1');
@@ -217,3 +217,66 @@ module.exports = {
     // ELF 字节码引擎（Cranelift JIT）
     elfvm: require('./lib/elfvm'),
 };
+
+// 显式挂到 module.exports 上：Node 的 cjs-module-lexer 只从 `module.exports.X = ...`
+// 这类静态赋值里提取具名导出，这样 ESM 侧 `import { Database, executeSQL } from 'jsql-neo'`
+// 才能拿到非 undefined 的绑定（对象字面量里带值的属性不会被识别）。
+module.exports = _exports;
+module.exports.JSQL = _exports.JSQL;
+module.exports.compatV1 = _exports.compatV1;
+module.exports.NativeJSQL = _exports.NativeJSQL;
+module.exports.Database = _exports.Database;
+module.exports.Table = _exports.Table;
+module.exports.Query = _exports.Query;
+module.exports.BTree = _exports.BTree;
+module.exports.Cache = _exports.Cache;
+module.exports.Plugin = _exports.Plugin;
+module.exports.definePlugin = _exports.definePlugin;
+module.exports.HOOKS = _exports.HOOKS;
+module.exports.plugins = _exports.plugins;
+module.exports.ModuleManager = _exports.ModuleManager;
+module.exports.JSQL_Error = _exports.JSQL_Error;
+module.exports.ErrorCodes = _exports.ErrorCodes;
+module.exports.JSQLFormat = _exports.JSQLFormat;
+module.exports.HttpJSQL = _exports.HttpJSQL;
+module.exports.SQL = _exports.SQL;
+module.exports.executeSQL = _exports.executeSQL;
+module.exports.parseSQL = _exports.parseSQL;
+module.exports.applyParams = _exports.applyParams;
+module.exports.escapeValue = _exports.escapeValue;
+module.exports.escapeId = _exports.escapeId;
+module.exports.AST = _exports.AST;
+module.exports.walk = _exports.walk;
+module.exports.transform = _exports.transform;
+module.exports.tokenize = _exports.tokenize;
+module.exports.splitStatements = _exports.splitStatements;
+module.exports.Datastore = _exports.Datastore;
+module.exports.createConnection = _exports.createConnection;
+module.exports.createPool = _exports.createPool;
+module.exports.mysql = _exports.mysql;
+module.exports.mysql2 = _exports.mysql2;
+module.exports.enableMySQLCompat = _exports.enableMySQLCompat;
+module.exports.injectMySQLCompat = _exports.injectMySQLCompat;
+module.exports.createMysqlServer = _exports.createMysqlServer;
+module.exports.MysqlServer = _exports.MysqlServer;
+module.exports.migrate = _exports.migrate;
+module.exports.exportTableToJSON = _exports.exportTableToJSON;
+module.exports.exportAllToJSON = _exports.exportAllToJSON;
+module.exports.importFromJSON = _exports.importFromJSON;
+module.exports.exportTableToCSV = _exports.exportTableToCSV;
+module.exports.importFromCSV = _exports.importFromCSV;
+module.exports.importDump = _exports.importDump;
+module.exports.importDumpFile = _exports.importDumpFile;
+module.exports.exportToFile = _exports.exportToFile;
+module.exports.WebUI = _exports.WebUI;
+module.exports.RedisServer = _exports.RedisServer;
+module.exports.createRedisServer = _exports.createRedisServer;
+module.exports.PgServer = _exports.PgServer;
+module.exports.createPgServer = _exports.createPgServer;
+module.exports.MongoServer = _exports.MongoServer;
+module.exports.createMongoServer = _exports.createMongoServer;
+module.exports.MultiServer = _exports.MultiServer;
+module.exports.createMultiServer = _exports.createMultiServer;
+module.exports.TUIShell = _exports.TUIShell;
+module.exports.createTUI = _exports.createTUI;
+module.exports.elfvm = _exports.elfvm;

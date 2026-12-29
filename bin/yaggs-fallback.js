@@ -37,7 +37,14 @@ function buildYaggsFallback(pkg) {
         desc = description.description;
         if (description.handler) h = description.handler;
       }
-      commands.set(name, { desc: desc || '', handler: h, builder: builder || (() => {}) });
+      // 提前收集本命令声明的选项与别名，供极简解析器把短旗标映射到长旗标。
+      const options = [];
+      const collectSub = {
+        option(optName, cfg) { options.push([optName, cfg || {}]); return collectSub; },
+        positional() { return collectSub; },
+      };
+      try { if (typeof builder === 'function') builder(collectSub); } catch (_) { /* 收集失败不影响分发 */ }
+      commands.set(name, { desc: desc || '', handler: h, builder: builder || (() => {}), options });
       return self;
     },
     // bin/jsql 的 rejectUnknownArgs 通过 parser.commands 回查命令与旗标注册表。
@@ -110,8 +117,21 @@ function buildYaggsFallback(pkg) {
         return;
       }
 
+      // 选项别名映射：短旗标（如 -d）归一到长旗标（--data-dir），与真实 yaggs 行为一致。
+      const aliasMap = new Map();
+      for (const [optName, cfg] of cmd.options) {
+        const aliases = cfg && cfg.alias;
+        if (Array.isArray(aliases)) aliases.forEach(a => aliasMap.set(a, optName));
+        else if (typeof aliases === 'string') aliasMap.set(aliases, optName);
+      }
+
       // 极简参数解析：--key value / --key=value / --flag，以及位置参数。
       const parsed = { _: [] };
+      const put = (key, val) => {
+        const long = aliasMap.get(key) || key;
+        parsed[long] = val;
+        parsed[key] = val;
+      };
       for (let i = 1; i < args.length; i++) {
         const a = args[i];
         if (a.startsWith('--')) {
@@ -126,8 +146,8 @@ function buildYaggsFallback(pkg) {
         } else if (a.startsWith('-') && a.length > 1) {
           const key = a.slice(1);
           const nxt = args[i + 1];
-          if (nxt !== undefined && !nxt.startsWith('-')) { parsed[key] = nxt; i++; }
-          else parsed[key] = true;
+          if (nxt !== undefined && !nxt.startsWith('-')) { put(key, nxt); i++; }
+          else put(key, true);
         } else {
           parsed._.push(a);
         }

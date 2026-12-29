@@ -61,7 +61,8 @@ async function sqlCases() {
   await q('CREATE TABLE ts (ts TIMESTAMP)');
   await q('INSERT INTO ts VALUES (1000000000000)');
   r = await q('SELECT ts FROM ts');
-  ok('#168 TIMESTAMP 1e12 boundary', JSON.stringify(r.rows) === JSON.stringify([[1000000000]]), r.rows);
+  // audit17 U8-02：裸 TIMESTAMP 结果按 UTC 墙钟串返回（1e12 秒 = 2001-09-09 01:46:40）
+  ok('#168 TIMESTAMP 1e12 boundary', JSON.stringify(r.rows) === JSON.stringify([['2001-09-09 01:46:40']]), r.rows);
 
   r = await q("SELECT DATE_FORMAT(0, '%Y-%m-%d') AS d");
   ok('#170 DATE_FORMAT(0)', JSON.stringify(r.rows) === JSON.stringify([['1970-01-01']]), r.rows);

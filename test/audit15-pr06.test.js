@@ -195,7 +195,9 @@ async function openRawRedis(port) {
         assert.strictEqual(rows[0].t, '05:06:07');
         assert.strictEqual(Number(rows[0].b), 5);
         assert.strictEqual(rows[0].c, 'abc');
-        assert.strictEqual(rows[0].v, 'abcd');
+        // R18-D5：VARBINARY/BINARY 列改为原始字节通道（charset 63），驱动返回 Buffer
+        assert.ok(Buffer.isBuffer(rows[0].v), 'VARBINARY 应返回原始字节 Buffer');
+        assert.strictEqual(rows[0].v.toString('utf8'), 'abcd');
 
         const byName = Object.fromEntries(fields.map(f => [f.name, f]));
         assert.strictEqual(byName.t.columnType, 11, 'TIME 类型码应为 11');

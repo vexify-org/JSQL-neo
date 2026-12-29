@@ -83,7 +83,8 @@ async function freshDb() {
       assert.deepStrictEqual(reg.columns, ['b']);
       assert.strictEqual(reg.unique, false);
       const stats = (await exec("SELECT index_name FROM information_schema.statistics WHERE table_name='t'")).rows;
-      assert.deepStrictEqual(stats.map(r => r[0]), ['PRIMARY', 'ix_b'], 'statistics 应列出 ix_b');
+      // audit17 U3-02：未显式声明的主键（引擎补的隐式 id）不再作为可见 PRIMARY 索引暴露
+      assert.deepStrictEqual(stats.map(r => r[0]), ['ix_b'], 'statistics 应只列出用户声明的 ix_b');
       await exec('ALTER TABLE t DROP INDEX ix_b');
       assert(!(db._indexRegistry && db._indexRegistry.has('ix_b')), 'DROP 后目录条目应清除');
       assert(!tbl._indexes['b'], 'DROP 后索引应移除');
@@ -152,8 +153,8 @@ async function freshDb() {
       await exec('ALTER TABLE t ADD COLUMN c INT AFTER a');
       await exec('ALTER TABLE t ADD COLUMN d INT FIRST');
       const cols = (await exec('SHOW COLUMNS FROM t')).rows.map(r => r[0]);
-      // 自增 id 为引擎补列；用户列相对顺序必须为 d, a, c, b
-      assert.deepStrictEqual(cols, ['d', 'a', 'c', 'b', 'id'], '列顺序实际 ' + JSON.stringify(cols));
+      // audit17 U3-02：引擎补的隐式 id 不再出现在 SHOW COLUMNS；用户列相对顺序必须为 d, a, c, b
+      assert.deepStrictEqual(cols, ['d', 'a', 'c', 'b'], '列顺序实际 ' + JSON.stringify(cols));
     } finally { db.close(); }
   });
 

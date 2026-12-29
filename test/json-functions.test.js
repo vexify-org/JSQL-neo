@@ -54,7 +54,7 @@ async function queryReal(sql, setup) {
   // ===== Bug 1: JSON_EXTRACT path parsing =====
   {
     const r1 = await query('SELECT JSON_EXTRACT(\'{"name":"test"}\', \'$.name\') AS val');
-    ok('JSON_EXTRACT $.name returns "test"', r1 && r1.val === 'test', r1 && r1.val);
+    ok('JSON_EXTRACT $.name returns JSON text "test" (quoted)', r1 && r1.val === '"test"', r1 && r1.val);
 
     const r2 = await query('SELECT JSON_EXTRACT(\'{"a":{"b":42}}\', \'$.a.b\') AS val');
     ok('JSON_EXTRACT $.a.b returns 42', r2 && r2.val === 42, r2 && r2.val);

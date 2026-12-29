@@ -194,14 +194,15 @@ await db.start();
 #### Columnar bulk insert (beta)
 
 `insertColumns(table, columns)` hands typed arrays straight to Rust — no JSON, no row
-objects. Strings use `{ offsets: Uint32Array, data: Uint8Array }`:
+objects. Strings use `{ offsets: Uint32Array, data: Uint8Array }`, where `offsets` are
+UTF-8 **byte** offsets (not character offsets) into the `data` buffer:
 
 ```javascript
 await db.insertColumns('users', {
   age: new Int32Array([30, 25, 41]),
   score: new Float64Array([1.5, 2.25, 3.75]),
   name: {
-    offsets: new Uint32Array([0, 5, 8, 10]),
+    offsets: new Uint32Array([0, 5, 8, 14]),
     data: Buffer.from('AliceBob张三'),
   },
 });
@@ -237,6 +238,14 @@ WAL is on by default for file mode — pass `wal: false` for the old semantics, 
 auto-checkpointing with `walCheckpointOps` (default 1000, `0` disables). Directory
 (`mode: 'disk' | 'hybrid'`) and encrypted (`encryptKey`) databases keep it off unless
 you opt in with `wal: true`, because the WAL is plaintext.
+
+> **Legacy single-file path note (main `Database` entry):** when `autoSaveInterval` is 0
+> (the default), each write immediately calls `save()`, which writes the full snapshot and
+> runs a checkpoint — so a `<file>.wal` frame exists only transiently and is not observable
+> after the call returns; `walCheckpointOps` / `walSyncInterval` / `syncWAL()` have no
+> additional effect on that path (durability still comes from the synchronous snapshot).
+> The WAL frames described above remain observable on the `compat/v1` file-mode path
+> (or set `autoSaveInterval > 0` to let frames accumulate until the timer fires).
 
 ---
 
