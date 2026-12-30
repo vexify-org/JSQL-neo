@@ -9,7 +9,7 @@
  * 执行器里这三类 op 落在同一个 `default: break`，也就是静默无操作 ——
  * 比报错更糟，调用方会以为改成功了。
  *
- * 现在：能做的真做，做不到的明确报错（外键在这个引擎里没实现）。
+ * 现在：能做的真做，做不到的明确报错（RENAME INDEX 仍未实现）。
  */
 const fs = require('fs');
 const os = require('os');
@@ -212,20 +212,22 @@ async function t(name, fn) {
   });
 
   console.log('\n--- 明确报错而不是静默无操作 ---');
-  await t('ADD FOREIGN KEY → 明确报不支持', async ({ exec }) => {
-    await exec('CREATE TABLE t (id INT PRIMARY KEY, a TEXT)');
-    try {
-      await exec('ALTER TABLE t ADD CONSTRAINT fk FOREIGN KEY (a) REFERENCES p(id)');
-      return false;
-    } catch (e) { return /not supported/i.test(e.message) && /foreign key/i.test(e.message); }
+  await t('ADD FOREIGN KEY 登记外键约束（audit20 S1-14）', async ({ db, exec }) => {
+    await exec('CREATE TABLE p (id INT PRIMARY KEY)');
+    await exec('CREATE TABLE c (id INT, pid INT)');
+    await exec('ALTER TABLE c ADD CONSTRAINT fk_c FOREIGN KEY (pid) REFERENCES p(id)');
+    const fk = db.c._foreignKeys.find(x => x.name === 'fk_c');
+    return !!fk && fk.table === 'p' && fk.refField === 'id' && !!db.c._schema.pid.foreignKey;
   });
 
-  await t('DROP FOREIGN KEY → 明确报不支持', async ({ exec }) => {
-    await exec('CREATE TABLE t (id INT PRIMARY KEY, a TEXT)');
-    try {
-      await exec('ALTER TABLE t DROP FOREIGN KEY fk');
-      return false;
-    } catch (e) { return /not supported/i.test(e.message) && /foreign key/i.test(e.message); }
+  await t('DROP FOREIGN KEY 摘除外键登记（audit20 S1-14）', async ({ db, exec, mustFail }) => {
+    await exec('CREATE TABLE p (id INT PRIMARY KEY)');
+    await exec('CREATE TABLE c (id INT, pid INT)');
+    await exec('ALTER TABLE c ADD CONSTRAINT fk_c FOREIGN KEY (pid) REFERENCES p(id)');
+    await exec('ALTER TABLE c DROP FOREIGN KEY fk_c');
+    const gone = db.c._foreignKeys.length === 0 && !db.c._schema.pid.foreignKey;
+    const dropMissing = await mustFail('ALTER TABLE c DROP FOREIGN KEY fk_c');
+    return gone && dropMissing;
   });
 
   await t('RENAME INDEX → 明确报不支持并给出替代做法', async ({ exec }) => {
