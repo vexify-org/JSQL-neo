@@ -181,7 +181,7 @@ jsql plugin info <name>
 
 ```bash
 jsql version
-# 6.11.5
+# 6.11.6
 ```
 
 ## server — 后台常驻服务（start / stop / status）

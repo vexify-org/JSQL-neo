@@ -6,6 +6,12 @@ SemVer applies: versions 0.x/3.x-beta are pre-1.0; from 4.0.0 onward the public 
 
 ## [Unreleased]
 
+## [6.11.6] — 2026-12-30
+
+### Added
+
+- **元旦隐藏彩蛋**：`jsql new-year`（别名 `newyear` / `new_year`，不写进 `--help`）打印 SQL 主题跨年贺卡；`SELECT new_year()` / `newyear()` 返回元旦祝福；TUI 隐藏命令 `\new-year`（不进 `\help`）。
+
 ## [6.11.5] — 2026-12-29
 
 ### Fixed
