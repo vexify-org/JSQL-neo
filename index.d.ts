@@ -107,6 +107,8 @@ declare namespace JSQLNeo {
     dropTable(name: string): Promise<unknown>;
     insert(table: string, data: Record<string, unknown> | Record<string, unknown>[]): Promise<unknown>;
     insertMany(table: string, data: Record<string, unknown>[]): Promise<unknown>;
+    /** 列投影插入：columns 为 { 列名: 数组 | TypedArray | { offsets, data } }。 */
+    insertColumns(table: string, columns: Record<string, unknown>, opts?: Record<string, unknown>): Promise<unknown>;
     findById(table: string, id: number | string | bigint): Promise<Row | null>;
     findByIds(table: string, ids: Array<number | string>): Promise<Row[] | null>;
     find(table: string, filter?: Record<string, unknown>, opts?: FindOptions): Promise<Row[]>;
@@ -613,19 +615,69 @@ declare namespace JSQLNeo {
   export class Cache {
     constructor(options?: Record<string, unknown>);
     get(key: string): unknown;
-    set(key: string, value: unknown, ttlMs?: number): void;
-    del(key: string): void;
-    flush(): void;
+    /** 写入标量值，返回 Redis 口径 'OK'。 */
+    set(key: string, value: unknown, ttlMs?: number): 'OK';
+    /** 删除一个或多个键，返回实际删除条数。 */
+    del(...keys: string[]): number;
+    exists(...keys: string[]): number;
+    keys(pattern?: string): string[];
+    type(key: string): string;
+    expire(key: string, seconds: number): number;
+    ttl(key: string): number;
+    persist(key: string): number;
+    incr(key: string): number;
+    decr(key: string): number;
+    incrby(key: string, increment: number | bigint): number | bigint;
+    decrby(key: string, decrement: number | bigint): number | bigint;
+    hset(key: string, field: string, value: unknown): number;
+    hget(key: string, field: string): string | null;
+    hgetall(key: string): Record<string, string> | null;
+    hdel(key: string, ...fields: string[]): number;
+    hkeys(key: string): string[];
+    hlen(key: string): number;
+    lpush(key: string, ...values: unknown[]): number;
+    rpush(key: string, ...values: unknown[]): number;
+    lpop(key: string): string | null;
+    rpop(key: string): string | null;
+    llen(key: string): number;
+    lrange(key: string, start: number, stop: number): string[];
+    sadd(key: string, ...members: unknown[]): number;
+    srem(key: string, ...members: unknown[]): number;
+    smembers(key: string): string[];
+    sismember(key: string, member: unknown): number;
+    scard(key: string): number;
+    flushall(): 'OK';
+    flushdb(): 'OK';
+    dbsize(): number;
+    select(index: number): 'OK';
+    save(): 'OK' | null;
     close(): void;
   }
 
   export class Plugin {
     static create(plugin: JSQLPlugin): JSQLPlugin;
+    onEvent(fn: (event: string, data: unknown) => void): this;
+    on(hook: JSQLHook, fn: (...args: any[]) => unknown): this;
+    install(fn: (...args: any[]) => unknown): this;
+    expose(api: unknown): this;
+    build(): unknown;
   }
 
   export class ModuleManager {
     constructor(opts?: { cwd?: string });
+    save(): this;
+    list(): unknown[];
+    find(name: string): unknown;
+    add(address: string, opts?: Record<string, unknown>): this;
+    enable(name: string, opts?: Record<string, unknown>): this;
+    disable(name: string): this;
+    enableAll(): this;
+    disableAll(): this;
     applyTo(engine: JSQL): void;
+    unapply(name: string, engine?: JSQL): this;
+    api(...args: any[]): this;
+    remove(name: string): this;
+    get(name: string): unknown;
   }
 
   export class JSQL_Error extends Error {
@@ -637,19 +689,27 @@ declare namespace JSQLNeo {
   export const ErrorCodes: Record<string, { code: number; msg: string }>;
 
   export class JSQLFormat {
-    constructor(db: unknown);
-    dump(): string;
-    load(dump: string): void;
+    constructor(path: string, encryptKey?: unknown);
+    formatInfo(): unknown;
+    saveAll(allTables: Record<string, unknown>): unknown;
+    writeTable(name: string, schema: Schema, rows: Record<string, unknown>[], pkField?: string): unknown;
+    writeRows(name: string, schema: Schema, upserts: Record<string, unknown>[], deletes: unknown[], pkField?: string): unknown;
+    scanLocators(name: string): unknown;
+    readRowAt(block: number, off: number): unknown;
+    readTableSync(name: string): unknown;
+    readTable(name: string): unknown;
+    findRow(name: string, pkValue: unknown): unknown;
+    appendRows(name: string, schema: Schema, rows: Record<string, unknown>[], pkField?: string): unknown;
   }
 
   export class Datastore {
     constructor(options?: DatastoreOptions);
     insert(docs: unknown): Promise<unknown>;
-    find(query?: unknown): Promise<unknown[]>;
+    find(query?: unknown, projection?: unknown): Promise<unknown[]>;
     findOne(query?: unknown): Promise<unknown | null>;
+    update(query: unknown, update: unknown, options?: Record<string, unknown>): Promise<number>;
+    remove(query: unknown, options?: Record<string, unknown>): Promise<number>;
     count(query?: unknown): Promise<number>;
-    update(query: unknown, update: unknown): Promise<number>;
-    remove(query: unknown): Promise<number>;
     loadDatabase(): Promise<void>;
     ensureIndex(options?: { fieldName?: string; unique?: boolean }): Promise<{ fieldName?: string; unique: boolean }>;
     removeIndex(fieldName: string): Promise<number>;
@@ -657,7 +717,53 @@ declare namespace JSQLNeo {
     compactDatafile(cb?: (err?: Error) => void): Promise<void>;
     compaction(): Promise<void>;
     stop(): Promise<void>;
+    persistence: { persistCachedDatabase: (cb?: (err?: Error) => void) => void };
   }
+
+  // ── 顶层具名导出（S12-07）──────────────────────────────────
+  /** jsql 1.0.0 怀旧兼容层（同步 createTable/dropTable + db.<表名> 属性）。 */
+  export const compatV1: Record<string, unknown>;
+  export const definePlugin: (name: string, def?: Record<string, unknown>) => Plugin;
+  export const HOOKS: string[];
+  export const plugins: Record<string, unknown>;
+  /** HTTP 客户端（直连本机外置 jsql-server 进程）。 */
+  export const HttpJSQL: typeof JSQL;
+  /** SQL 工具模块（executeSQL / parseSQL / applyParams / escapeValue / escapeId 等）。 */
+  export const SQL: Record<string, unknown>;
+  export function tokenize(sql: string): unknown;
+  /** mysql / mysql2 兼容层（createConnection / createPool）。 */
+  export const mysql: Record<string, unknown>;
+  export const mysql2: Record<string, unknown>;
+  export function enableMySQLCompat(opts?: { global?: boolean; force?: boolean }): Record<string, unknown>;
+  export function injectMySQLCompat(mod: Record<string, unknown>): boolean;
+
+  export class PgServer {
+    constructor(options?: Record<string, unknown>);
+    listen(cb?: (err?: Error) => void): this;
+    close(cb?: () => void): void;
+  }
+  export function createPgServer(options?: Record<string, unknown>): PgServer;
+
+  export class MongoServer {
+    constructor(options?: Record<string, unknown>);
+    listen(cb?: (err?: Error) => void): this;
+    close(cb?: () => void): void;
+  }
+  export function createMongoServer(options?: Record<string, unknown>): MongoServer;
+
+  export class MultiServer {
+    constructor(options?: Record<string, unknown>);
+    listen(cb?: (err?: Error) => void): this;
+    close(cb?: () => void): void;
+  }
+  export function createMultiServer(options?: Record<string, unknown>): MultiServer;
+
+  export class TUIShell {
+    constructor(options?: Record<string, unknown>);
+    start(): Promise<void>;
+    stop(): void;
+  }
+  export function createTUI(options?: Record<string, unknown>): TUIShell;
 
   /** ELF 字节码引擎（Cranelift JIT）。结果统一为 i64 精确的 BigInt。 */
   export const elfvm: {
