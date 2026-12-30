@@ -618,6 +618,9 @@ const cli = (yaggs || require('./yaggs-fallback').buildYaggsFallback(_pkg))({
     sub.option('data-dir', { alias: ['d'], type: 'string', description: 'Directory containing *.json databases (default .)' });
     sub.option('auth-token', { type: 'string', description: 'Require this Bearer token for /api/*' });
     sub.option('readonly', { type: 'boolean', description: 'Never write back to disk' });
+    sub.option('no-auth', { type: 'boolean', description: 'Allow anonymous access (local development only)' });
+    sub.option('allow-origin', { type: 'string', description: 'CORS Allow-Origin echoed on every response' });
+    sub.option('max-body', { type: 'number', description: 'Request body size limit in bytes (default 2 MB)' });
   }, async (argv) => {
     let listenPort;
     try { listenPort = parseListenPort(argv.port, 'port'); }
@@ -629,6 +632,9 @@ const cli = (yaggs || require('./yaggs-fallback').buildYaggsFallback(_pkg))({
       dataDir: argv['data-dir'] || '.',
       authToken: argv['auth-token'],
       readonly: argv.readonly === true,
+      noAuth: argv['no-auth'] === true,
+      allowOrigin: argv['allow-origin'] || null,
+      maxBody: Number.isFinite(argv['max-body']) ? argv['max-body'] : undefined,
     });
     try {
       const port = await ui.start();

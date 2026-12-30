@@ -225,6 +225,14 @@ declare namespace JSQLNeo {
     host?: string;
     dataDir?: string;
     readonly?: boolean;
+    /** Require this Bearer token for /api/* (falls back to env JSQL_AUTH_TOKEN). */
+    authToken?: string | null;
+    /** Allow anonymous access (local development only). */
+    noAuth?: boolean;
+    /** CORS Allow-Origin to echo on every response. */
+    allowOrigin?: string | null;
+    /** Request body size limit in bytes (default 2 MB). */
+    maxBody?: number;
   }
 
   export class WebUI {
