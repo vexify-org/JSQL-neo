@@ -74,11 +74,14 @@ function validate(bt) {
   ok('issue#3 Bug#2 entries sorted & dedup', e.length === 20 && dup === 0 && disorder === 0, { len: e.length, dup, disorder });
 }
 
-/* ---- Issue #3 Bug #3: 唯一索引返回所有 values ---- */
+/* ---- Issue #3 Bug #3: 唯一索引重复键抛唯一约束冲突（S12-13） ---- */
 {
   const bt = new BTree(4, true);
-  bt.insert('a', 1); bt.insert('a', 2); bt.insert('a', 3);
-  ok('issue#3 Bug#3 unique search single value', JSON.stringify(bt.search('a')) === '[1]' && bt.size === 1);
+  bt.insert('a', 1);
+  let dupThrew = false;
+  try { bt.insert('a', 2); } catch (e) { dupThrew = e.code === 1062; }
+  ok('unique duplicate key throws ER_DUP_ENTRY (1062)', dupThrew);
+  ok('unique keeps first row index', JSON.stringify(bt.search('a')) === '[1]' && bt.size === 1);
   const n = new BTree(4, false);
   n.insert('a', 1); n.insert('a', 2); n.insert('b', 5);
   ok('non-unique accumulates values', JSON.stringify(n.search('a')) === '[1,2]');
