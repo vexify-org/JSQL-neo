@@ -7,6 +7,11 @@ if (['xmas', 'noel', 'christmas'].includes(String(process.argv[2] || '').toLower
   console.log(require('../lib/xmas').banner(!!process.stdout.isTTY));
   process.exit(0);
 }
+// 🎆 元旦彩蛋：`jsql new-year`（别名 newyear / new_year），同样不注册进命令表。
+if (['new-year', 'new_year', 'newyear'].includes(String(process.argv[2] || '').toLowerCase())) {
+  console.log(require('../lib/newyear').banner(!!process.stdout.isTTY));
+  process.exit(0);
+}
 // @vexify-org/yaggs 是可选依赖：缺失时（离线安装/私有源不可达/lockfile 漂移）
 // 用内置 shim 兜底，保证 --help/--version 及核心命令仍能启动（#24）。
 let yaggs;
