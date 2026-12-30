@@ -598,28 +598,43 @@ function readInstalledMeta() {
   catch (_) { return null; }
 }
 
-/** 返回 0 = 匹配，1 = 不匹配 / 未记录（可直接用于 CI 门禁）。 */
-function nativeStatus() {
+/** 返回结构化的安装状态（与 verifyNative 同口径字段），供 CLI `native status --json` 消费。 */
+function statusNative() {
   const expected = `v${pkg.version}`;
   const meta = readInstalledMeta();
   const exists = fs.existsSync(NATIVE_PATH);
   const size = exists ? fs.statSync(NATIVE_PATH).size : 0;
+  const match = !!meta && meta.tag === expected && exists;
+  const state = match ? 'OK' : (meta && meta.tag !== expected) ? 'MISMATCH' : 'UNVERIFIED';
+  return {
+    packageVersion: pkg.version,
+    expectedTag: expected,
+    installedTag: meta ? meta.tag : null,
+    present: exists,
+    size,
+    installedAt: meta ? meta.installedAt : null,
+    installedSha256: meta ? (meta.sha256 || null) : null,
+    state,
+  };
+}
+
+/** 返回 0 = 匹配，1 = 不匹配 / 未记录（可直接用于 CI 门禁）。 */
+function nativeStatus() {
+  const r = statusNative();
   const out = [
-    `[jsql-neo] package version : ${pkg.version}  (expected native tag ${expected})`,
-    `[jsql-neo] native module   : ${exists ? `present (${size} bytes)` : 'MISSING'}`,
+    `[jsql-neo] package version : ${pkg.version}  (expected native tag ${r.expectedTag})`,
+    `[jsql-neo] native module   : ${r.present ? `present (${r.size} bytes)` : 'MISSING'}`,
   ];
-  if (meta) {
-    out.push(`[jsql-neo] installed tag   : ${meta.tag}  (${meta.installedAt})`);
-    out.push(`[jsql-neo] installed sha256: ${meta.sha256 || 'n/a'}`);
+  if (r.installedTag) {
+    out.push(`[jsql-neo] installed tag   : ${r.installedTag}  (${r.installedAt || 'n/a'})`);
+    out.push(`[jsql-neo] installed sha256: ${r.installedSha256 || 'n/a'}`);
   } else {
     out.push('[jsql-neo] installed tag   : UNKNOWN (no .installed.json — installed by an older build)');
   }
-  const match = !!meta && meta.tag === expected && exists;
-  const state = match ? 'OK' : (meta && meta.tag !== expected) ? 'MISMATCH' : 'UNVERIFIED';
-  out.push(`[jsql-neo] STATUS          : ${state}`);
-  if (!match) out.push('[jsql-neo] refresh with: node postinstall.js   (or npm rebuild jsql-neo)');
+  out.push(`[jsql-neo] STATUS          : ${r.state}`);
+  if (r.state !== 'OK') out.push('[jsql-neo] refresh with: node postinstall.js   (or npm rebuild jsql-neo)');
   console.log(out.join('\n'));
-  return match ? 0 : 1;
+  return r.state === 'OK' ? 0 : 1;
 }
 
 /**
@@ -693,6 +708,7 @@ module.exports = {
   resolveLatestTag,
   installDownloadedModule,
   nativeStatus,
+  statusNative,
   verifyNative,
   readInstalledMeta,
 };
