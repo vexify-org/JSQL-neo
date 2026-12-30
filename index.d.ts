@@ -717,7 +717,6 @@ declare namespace JSQLNeo {
     compactDatafile(cb?: (err?: Error) => void): Promise<void>;
     compaction(): Promise<void>;
     stop(): Promise<void>;
-    persistence: { persistCachedDatabase: (cb?: (err?: Error) => void) => void };
   }
 
   // ── 顶层具名导出（S12-07）──────────────────────────────────
