@@ -549,12 +549,17 @@ declare namespace JSQLNeo {
     constructor(options?: DatastoreOptions);
     insert(docs: unknown): Promise<unknown>;
     find(query?: unknown): Promise<unknown[]>;
+    findOne(query?: unknown): Promise<unknown | null>;
+    count(query?: unknown): Promise<number>;
     update(query: unknown, update: unknown): Promise<number>;
     remove(query: unknown): Promise<number>;
     loadDatabase(): Promise<void>;
+    ensureIndex(options?: { fieldName?: string; unique?: boolean }): Promise<{ fieldName?: string; unique: boolean }>;
+    removeIndex(fieldName: string): Promise<number>;
+    getIndexes(): Promise<Array<{ fieldName?: string; unique: boolean }>>;
     compactDatafile(cb?: (err?: Error) => void): Promise<void>;
     compaction(): Promise<void>;
-    persistence: { persistCachedDatabase: (cb?: (err?: Error) => void) => void };
+    stop(): Promise<void>;
   }
 
   /** ELF 字节码引擎（Cranelift JIT）。结果统一为 i64 精确的 BigInt。 */
