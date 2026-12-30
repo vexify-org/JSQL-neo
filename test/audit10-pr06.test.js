@@ -166,8 +166,9 @@ const closeDb = (db) => { if (db.close) db.close(); else if (db.stop) db.stop();
 
   await t('#693 CAST(超大十进制 AS DECIMAL(20,2)) 保留两位小数精确值', async () => {
     const db = new Database(':memory:');
-    const r = await exec(db, "SELECT CAST('12345678901234567890.5' AS DECIMAL(20,2))");
-    assert.strictEqual(String(r.rows[0][0]), '12345678901234567890.50');
+    // 整数位 18 位（= DECIMAL(20,2) 允许的 p-s=18 位），仍远超 2^53，验证 BigInt 精确路径。
+    const r = await exec(db, "SELECT CAST('123456789012345678.5' AS DECIMAL(20,2))");
+    assert.strictEqual(String(r.rows[0][0]), '123456789012345678.50');
     closeDb(db);
   });
 
