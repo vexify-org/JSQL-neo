@@ -6,6 +6,8 @@
 
 > **v6.11.6** — stable release · [github.com/vexify-org/JSQL-neo](https://github.com/vexify-org/JSQL-neo) · [jsql-neo.js.org](https://jsql-neo.js.org) · [**Try it in the browser →**](https://jsql-neo.js.org/#play)
 
+> 🎆 **Happy New Year 2027!** 元旦快乐 — from JSQL-NEO with ❤
+
 ![Engines](https://img.shields.io/badge/engines-Native%20%7C%20WASM%20%7C%20Pure%20JS-7ee787)
 ![MySQL](https://img.shields.io/badge/protocol-MySQL%20compatible-1f6feb)
 ![PostgreSQL](https://img.shields.io/badge/protocol-PostgreSQL%20compatible-336791)
