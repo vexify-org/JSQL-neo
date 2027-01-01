@@ -1,67 +1,67 @@
-# 发版流程
+# Release Process
 
-> 两条线：正式版 `vX.Y.Z`，预发布 `vX.Y.Z-fix.N`。预发布**不会**移动 npm 的 `latest`。
+> Two tracks: stable releases `vX.Y.Z` and prereleases `vX.Y.Z-fix.N`. Prereleases **do not** move npm's `latest`.
 
-## 一条命令准备一个版本
+## Prepare a Version with One Command
 
 ```bash
-node scripts/release.js 6.10.3           # 正式版
-node scripts/release.js 6.10.3-fix.1     # 预发布
+node scripts/release.js 6.10.3           # stable release
+node scripts/release.js 6.10.3-fix.1     # prerelease
 node scripts/release.js 6.10.3 --date 2026-12-05
 ```
 
-它会原子地完成四件事（先全部校验，任一项不满足就**一个文件都不写**）：
+It atomically does four things (all validations run first; if any one fails, **not a single file is written**):
 
-1. `package.json` / `index.js` / `README.md` 三处版本标记；
-2. 把 `CHANGELOG.md` 的 `[Unreleased]` 正文转正成本版本章节，并重置空段；
-3. 横幅的 release 字样跟着版本走 —— `-fix.1` 等预发布 → `prerelease`，正式版 → `stable release`；
-4. 打印下一步的 `git add/commit/tag/push` 命令。
+1. Update the version markers in `package.json` / `index.js` / `README.md`;
+2. Promote the `[Unreleased]` body of `CHANGELOG.md` into a section for this version and reset the empty section;
+3. Make the release wording in the banner follow the version — prereleases such as `-fix.1` → `prerelease`, stable releases → `stable release`;
+4. Print the `git add/commit/tag/push` commands for the next step.
 
-**不会**自动 commit / tag / push —— 那些是外部动作，确认后手动执行。
+It does **not** automatically commit / tag / push — those are external actions, run them manually after confirming.
 
-## 必跑的门禁
+## Mandatory Gates
 
 ```bash
 npm run check:release
 ```
 
-校验：三处版本标记一致、CHANGELOG 含当前版本章节、预发布未标 stable、tag 与 `package.json` 完全一致。
-已接进 `npm test` / `test:all` 和 `publish.yml` 的发布前一步 —— 漏写章节或标注错误，包发不出去。
+Checks: the three version markers agree, the CHANGELOG contains a section for the current version, prereleases are not marked stable, and the tag exactly matches `package.json`.
+It is already wired into `npm test` / `test:all` and into the pre-publish step of `publish.yml` — a missing section or a wrong label means the package cannot be published.
 
-## 通道规则
+## Channel Rules
 
-| 形态 | tag 示例 | npm dist-tag | GitHub Release |
+| Form | Tag example | npm dist-tag | GitHub Release |
 | --- | --- | --- | --- |
-| 正式版 | `v6.10.3` | `latest` | stable |
-| 预发布 | `v6.10.3-fix.1` | `fix` | pre-release |
-| 历史 beta | `v6.7.0-beta.2` | `beta` | pre-release |
+| Stable | `v6.10.3` | `latest` | stable |
+| Prerelease | `v6.10.3-fix.1` | `fix` | pre-release |
+| Historical beta | `v6.7.0-beta.2` | `beta` | pre-release |
 
 ```bash
-npm i jsql-neo@latest   # 只跟正式版
-npm i jsql-neo@fix      # 提前试用修复版
+npm i jsql-neo@latest   # stable releases only
+npm i jsql-neo@fix      # try fix releases early
 ```
 
-tag 必须写成 `vX.Y.Z` 或 `vX.Y.Z-(alpha|beta|rc|fix).*`，且与 `package.json` 的版本完全一致，否则
-`publish.yml` 在第一个 job 就失败。发布前还会查询 npm，**同版本已存在则自动跳过**发布步骤（不会红）。
+Tags must be written as `vX.Y.Z` or `vX.Y.Z-(alpha|beta|rc|fix).*` and exactly match the version in `package.json`, otherwise
+`publish.yml` fails in its very first job. Before publishing it also queries npm, and **if the same version already exists it automatically skips** the publish step (without failing).
 
-## tag 之后自动发生什么
+## What Happens Automatically After Tagging
 
 ```bash
 git tag v6.10.3
 git push origin v6.10.3
 ```
 
-- **Publish to npm** —— 按上表选择 dist-tag，OIDC provenance 签名；
-- **Build native** —— 产出 6 个 `.node`（Linux x64 gnu/musl、macOS arm64/x64、Windows x64/arm64），
-  外加 `jsql-neo-wasm.zip`、`jsql-neo.d.ts`、`jsql-neo-package.json`、`SHA256SUMS`，一次性挂到 Release；
-- **Dispatch Release** —— 通知下游仓库。
+- **Publish to npm** — picks the dist-tag from the table above, signs with OIDC provenance;
+- **Build native** — produces 6 `.node` files (Linux x64 gnu/musl, macOS arm64/x64, Windows x64/arm64),
+  plus `jsql-neo-wasm.zip`, `jsql-neo.d.ts`, `jsql-neo-package.json`, `SHA256SUMS`, all attached to the Release in one go;
+- **Dispatch Release** — notifies downstream repositories.
 
-Linux ARM（arm64-gnu / arm64-musl / armv7）**不再**提供预编译产物，这两个平台的用户自动回退到 WASM / 纯 JS 引擎。
+Linux ARM (arm64-gnu / arm64-musl / armv7) **no longer** gets prebuilt artifacts; users on those platforms automatically fall back to the WASM / pure JS engines.
 
-## 补发历史版本的产物
+## Backfilling Artifacts for Historical Versions
 
-tag 已经存在但 Release 缺产物时，用 `repository_dispatch` 触发重建（只需要 `contents:write`，
-比 Actions 的 `workflow_dispatch` 少一个 `actions:write` 权限）：
+When the tag already exists but the Release is missing artifacts, trigger a rebuild with `repository_dispatch` (it only needs `contents:write`,
+one fewer permission than Actions' `workflow_dispatch`, which requires `actions:write`):
 
 ```bash
 gh api -X POST repos/vexify-org/JSQL-neo/dispatches \
@@ -70,12 +70,12 @@ gh api -X POST repos/vexify-org/JSQL-neo/dispatches \
   -f 'client_payload[source_ref]=f5236ebf67e414901c94ffbbac6708ead47806d8'
 ```
 
-`source_ref` 必须是 **40 位完整 SHA**（短 SHA 会被 `actions/checkout` 当成分支名而失败）。
-workflow 按 `source_ref` 检出旧代码构建，再把产物挂到 `tag` 对应的 Release 上。
+`source_ref` must be a **full 40-character SHA** (a short SHA is treated as a branch name by `actions/checkout` and fails).
+The workflow checks out the old code at `source_ref` and builds, then attaches the artifacts to the Release corresponding to `tag`.
 
-## 收口条件
+## Closing Conditions
 
-- `[Unreleased]` 只剩「准备发布」的条目；
-- 没有已知的静默错值类问题（结果不对但不报错的那种优先于崩溃）；
-- `doc/` 里的能力描述与实现一致（尤其是「不支持 / 未实现」要写清楚）；
-- `npm run check:release` → PASS，`npm test` / `test:all` 全绿。
+- `[Unreleased]` contains only "ready to release" entries;
+- No known silent wrong-value issues remain (wrong results without errors take priority over crashes);
+- Capability descriptions in `doc/` match the implementation (especially "not supported / not implemented" must be stated clearly);
+- `npm run check:release` → PASS, and `npm test` / `test:all` are all green.

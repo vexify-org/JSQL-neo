@@ -4,9 +4,11 @@
 > MySQL, PostgreSQL, MongoDB, Redis and SQL, ships as native + WASM + pure JS, and runs **zero-dependency**.
 > A drop-in-feeling **SQLite alternative** that also talks to your existing database clients.
 
-> **v6.11.6** — stable release · [github.com/vexify-org/JSQL-neo](https://github.com/vexify-org/JSQL-neo) · [jsql-neo.js.org](https://jsql-neo.js.org) · [**Try it in the browser →**](https://jsql-neo.js.org/#play)
+> **v6.11.7** — stable release · [github.com/vexify-org/JSQL-neo](https://github.com/vexify-org/JSQL-neo) · [jsql-neo.js.org](https://jsql-neo.js.org) · [**Try it in the browser →**](https://jsql-neo.js.org/#play)
 
-> 🎆 **2026 → 2027** — `COMMIT;` 旧岁，`BEGIN;` 新篇 · **Happy New Year!** 元旦快乐 🥂
+English · [中文](README.zh.md)
+
+> 🎆 **2026 → 2027** — `COMMIT;` the old year, `BEGIN;` a new chapter · **Happy New Year!** 🥂
 
 ![Engines](https://img.shields.io/badge/engines-Native%20%7C%20WASM%20%7C%20Pure%20JS-7ee787)
 ![MySQL](https://img.shields.io/badge/protocol-MySQL%20compatible-1f6feb)
@@ -204,8 +206,8 @@ await db.insertColumns('users', {
   age: new Int32Array([30, 25, 41]),
   score: new Float64Array([1.5, 2.25, 3.75]),
   name: {
-    offsets: new Uint32Array([0, 5, 8, 14]),
-    data: Buffer.from('AliceBob张三'),
+    offsets: new Uint32Array([0, 5, 8, 13]),
+    data: Buffer.from('AliceBobJosé'),
   },
 });
 ```
@@ -307,38 +309,42 @@ Point queries measure **2.7–6.5x faster than DuckDB**; aggregation is now
 not claimed otherwise. `JOIN`-then-aggregate is **not** optimized yet and falls
 back to the row path. Honest numbers and limits: [doc/columnar.md](doc/columnar.md).
 
-## ELF 字节码引擎（beta）
+## ELF bytecode engine (beta)
 
-`.elf` 文件本身就是容器：一个 `PT_LOAD`（R|X）覆盖整段载荷，加载时 `mmap`
-后把代码切片零拷贝交给引擎，不做复制、不在加载期解析指令。
+An `.elf` file is itself the container: a single `PT_LOAD` (R|X) covers the whole payload;
+on load it is `mmap`ed and the code slice is handed to the engine zero-copy — no copying, and
+no instruction parsing at load time.
 
 ```js
 const { elfvm } = require('jsql-neo');
 
-elfvm.run('./program.elf');       // Cranelift JIT，编译成宿主机器码
-elfvm.run('./fib.elf', 30);       // 入口声明形参时传实参（必须是安全整数）
-elfvm.runInterp('./program.elf'); // 逐条解释器，全程边界检查
+elfvm.run('./program.elf');       // Cranelift JIT, compiled to host machine code
+elfvm.run('./fib.elf', 30);       // pass arguments when the entry declares parameters (must be safe integers)
+elfvm.runInterp('./program.elf'); // per-instruction interpreter, bounds-checked throughout
 ```
 
-结果统一是 i64 精确的 `BigInt`。同一条字节码两条路径结果逐值一致。
+Results are always exact i64 `BigInt`. The same bytecode produces value-for-value identical
+results on both paths.
 
-**文件布局**（小端）：`0x00` Elf64_Ehdr（ET_EXEC，`e_machine=0xE1F0`）·
-`0x40` Elf64_Phdr（PT_LOAD，offset 0，R|X）· `0x78` 载荷头（`"ELFV" | ver |
-flags | code_len | entry`）· `0x88` 字节码。
+**File layout** (little-endian): `0x00` Elf64_Ehdr (ET_EXEC, `e_machine=0xE1F0`) ·
+`0x40` Elf64_Phdr (PT_LOAD, offset 0, R|X) · `0x78` payload header (`"ELFV" | ver |
+flags | code_len | entry`) · `0x88` bytecode.
 
-**ISA**：栈式 i64，`PUSH/DUP/DROP`、`ADD/SUB/MUL/DIV/MOD/NEG`、`EQ/LT/LE`、
-`JMP/JZ/JNZ`、`CALL u32 argc u8` / `RET`、`LOAD/STORE u16`、`PRINT`。
+**ISA**: stack-based i64, `PUSH/DUP/DROP`, `ADD/SUB/MUL/DIV/MOD/NEG`, `EQ/LT/LE`,
+`JMP/JZ/JNZ`, `CALL u32 argc u8` / `RET`, `LOAD/STORE u16`, `PRINT`.
 
-实测（本机，2,000,000 次循环）：解释器 974 ms（2.05 Miters/s），JIT 10.4 ms
-（191 Miters/s），**93×**，两者结果一致。JIT 编译期做静态深度分析（操作数栈
-上下界、局部槽索引、调用元数），越界字节码直接拒绝；`DIV/MOD` 除零返回 JS
-错误而不会让进程收到 `SIGFPE`。递归深度仍受宿主线程栈限制，不可信输入请用
-`runInterp`。
+Measured (this machine, 2,000,000 loop iterations): interpreter 974 ms (2.05 Miters/s),
+JIT 10.4 ms (191 Miters/s) — **93×**, with identical results. At compile time the JIT runs
+static depth analysis (operand-stack lower/upper bounds, local slot indices, call arity) and
+rejects out-of-range bytecode outright; `DIV/MOD` by zero returns a JS error instead of
+delivering `SIGFPE` to the process. Recursion depth is still bounded by the host thread
+stack — use `runInterp` for untrusted input.
 
-## ✨ XQL 集成
+## ✨ XQL integration
 
-用 [XQL](https://github.com/vexify-org/XQL) 查询 JSQL 表：把 SQL 直接接到文档上，
-支持等值 hash 索引与范围 range 索引，速度不低于手写 JS 循环，并支持管道式语法。
+Query JSQL tables with [XQL](https://github.com/vexify-org/XQL): SQL wired directly onto
+documents, with equality hash indexes and range indexes, no slower than hand-written JS
+loops, and pipe-style syntax.
 
 ```js
 const { NativeJSQL } = require('jsql-neo');
@@ -347,18 +353,19 @@ await db.start();
 
 db.use(require('jsql-neo/lib/plugins').xql());
 
-// 标准 SQL
+// standard SQL
 const rows = await db.xql('SELECT name FROM users WHERE age > 18 ORDER BY name');
-// 管道式（同样的语义）
+// pipe style (same semantics)
 const pipe = await db.xql('FROM users |> WHERE age > 18 |> SELECT name |> ORDER BY name');
 
-// 索引：等值 → hash 索引 O(1)，范围 → 有序索引 O(log n + k)
+// indexes: equality → hash index O(1), range → ordered index O(log n + k)
 db.xqlIndex('users', 'id');
 db.xqlIndex('users', 'score', 'range');
 ```
 
-写入（INSERT / UPDATE / DELETE）后 XQL 缓存自动失效、下次查询重建；XQL 只读，
-不做写回——数据的唯一权威仍是 JSQL 引擎。详见 [PLUGINS.md](PLUGINS.md#xql-插件)。
+After a write (INSERT / UPDATE / DELETE) the XQL cache is invalidated automatically and
+rebuilt on the next query; XQL is read-only and never writes back — the JSQL engine remains
+the single source of truth for data. See [PLUGINS.md](PLUGINS.md#xql-plugin).
 
 ---
 

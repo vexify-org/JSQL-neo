@@ -42,7 +42,7 @@ const cliSync = (args, opts = {}) => spawnSync(process.execPath, [BIN, ...args],
       const readme = fs.readFileSync(path.join(ROOT, 'README.md'), 'utf8');
       const api = fs.readFileSync(path.join(ROOT, 'doc', 'api-reference.md'), 'utf8');
       assert.ok(/Legacy single-file path note/.test(readme), 'README 应说明 legacy 单文件路径 WAL 行为');
-      assert.ok(/legacy 单文件/.test(api) && /walCheckpointOps/.test(api) && /syncWAL/.test(api), 'api-reference 应说明主路径检查点与 walCheckpointOps/syncWAL 不生效');
+      assert.ok(/legacy single-file/.test(api) && /walCheckpointOps/.test(api) && /syncWAL/.test(api), 'api-reference 应说明主路径检查点与 walCheckpointOps/syncWAL 不生效');
     } finally { rmdir(dir); }
   });
 
@@ -69,7 +69,7 @@ const cliSync = (args, opts = {}) => spawnSync(process.execPath, [BIN, ...args],
     assert.strictEqual(r.status, 1, '缺少 action 应退出 1');
     assert.ok(/Usage: jsql server <start\|stop\|status>/.test(r.stdout + r.stderr), '缺少 action 应打印用法');
     const doc = fs.readFileSync(path.join(ROOT, 'doc', 'cli.md'), 'utf8');
-    assert.ok(/## server/.test(doc) && /jsql server start/.test(doc) && /server\.pid/.test(doc) && /退出码/.test(doc), 'doc/cli.md 应包含 server 章节/状态文件/退出码');
+    assert.ok(/## server/.test(doc) && /jsql server start/.test(doc) && /server\.pid/.test(doc) && /exit code/.test(doc), 'doc/cli.md 应包含 server 章节/状态文件/exit code');
   });
 
   // ---------- U2-06：version 裸版本号与文档一致 ----------

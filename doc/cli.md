@@ -1,93 +1,94 @@
-# CLI 命令
+# CLI Commands
 
-> 对应版本 **v6.11.6**。命令以 `jsql` 表示；本地开发可用 `node bin/jsql`。
+> Applies to version **v6.11.7**. Commands are shown as `jsql`; for local development you can use `node bin/jsql`.
 
-## 快速开始
+## Quick start
 
 ```bash
 npm install -g jsql-neo
-# 或直接 npx jsql-neo <command>
+# or run npx jsql-neo <command> directly
 ```
 
-## 离线模式（默认行为）
+## Offline mode (default behavior)
 
-**CLI 启动路径不发起任何网络请求**，查询、脚本、`jsql serve` 全部本地完成。
-只有用户显式执行的少数命令才会访问外网：
+**The CLI startup path makes no network requests**; queries, scripts, and `jsql serve` are all handled locally.
+Only a few commands that the user explicitly runs access the internet:
 
-| 命令 | 访问目标 | 为什么必须联网 | 关闭方式 |
+| Command | Target | Why network is required | How to disable |
 | --- | --- | --- | --- |
-| `jsql star` | `auth.vexify.top` + GitHub | OAuth 授权需经服务端换 token | `JSQL_OFFLINE=1` |
-| `jsql star --token-check` | `api.github.com` | star 状态只存在于 GitHub 账号侧 | `JSQL_OFFLINE=1` |
-| `jsql update` | `registry.npmjs.org` | 「是否有新版本」只存在于 registry | `JSQL_OFFLINE=1` |
-| `jsql plugin list\|search\|info\|install` | `registry-beta.vexify.top` | 插件目录只在远端 | `JSQL_OFFLINE=1` |
-| `npm install`（postinstall） | GitHub releases | 预编译的 Rust `.node` 不在 npm tarball 里 | `JSQL_NO_NATIVE_DOWNLOAD=1` 或 `JSQL_OFFLINE=1` |
+| `jsql star` | `auth.vexify.top` + GitHub | OAuth authorization needs a server-side token exchange | `JSQL_OFFLINE=1` |
+| `jsql star --token-check` | `api.github.com` | Star status only exists on the GitHub account side | `JSQL_OFFLINE=1` |
+| `jsql update` | `registry.npmjs.org` | Whether a newer version exists is only known to the registry | `JSQL_OFFLINE=1` |
+| `jsql plugin list\|search\|info\|install` | `registry-beta.vexify.top` | The plugin catalog only lives remotely | `JSQL_OFFLINE=1` |
+| `npm install` (postinstall) | GitHub releases | The prebuilt Rust `.node` binary is not in the npm tarball | `JSQL_NO_NATIVE_DOWNLOAD=1` or `JSQL_OFFLINE=1` |
 
 ```bash
-export JSQL_OFFLINE=1        # 1 / true / yes / on 均可
-jsql native status           # 仍可用：纯本地检查
-jsql update                  # 给出可读的离线原因，不发请求
+export JSQL_OFFLINE=1        # 1 / true / yes / on all work
+jsql native status           # still works: purely local checks
+jsql update                  # prints a readable offline reason, sends no request
 ```
 
-只连 `127.0.0.1` 的本地回环（`jsql serve` 与客户端 / Web UI 之间的通信）
-不算外部网络，离线模式下照常工作。各出网点在源码里都有 `NETWORK:` 注释
-说明原因与触发条件，约定见 `lib/network-policy.js`。
+Loopback traffic to `127.0.0.1` only (communication between `jsql serve` and clients / the Web UI)
+does not count as external network access and keeps working in offline mode. Every outbound point has
+a `NETWORK:` comment in the source explaining the reason and trigger conditions; see
+`lib/network-policy.js` for the convention.
 
-## native — 本地 addon 状态
+## native — local addon status
 
 ```bash
-jsql native                  # 等同于 status
-jsql native status           # tag / 版本是否匹配（exit 0=OK，1=错配或未记录）
-jsql native verify           # 重算 .node 的 SHA256 与安装记录比对
-jsql native verify --json    # 结构化输出，便于 CI 消费
-jsql native refresh          # 重新拉取校验过的 addon，随后报一次状态
+jsql native                  # same as status
+jsql native status           # whether tag / version match (exit 0=OK, 1=mismatch or not recorded)
+jsql native verify           # recompute the SHA256 of the .node and compare with the install record
+jsql native verify --json    # structured output, convenient for CI consumption
+jsql native refresh          # re-fetch the verified addon, then report status once
 ```
 
-| 状态 | 含义 |
+| State | Meaning |
 | --- | --- |
-| `OK` | 当前 `.node` 与包版本、安装校验和都匹配 |
-| `MISMATCH` | 版本 tag 不符 |
-| `CORRUPT` | 文件内容与安装时的 SHA256 不符（`status` 看不到这个） |
-| `MISSING` / `UNVERIFIED` / `UNREADABLE` | 文件缺失 / 无安装元数据 / 无法读取 |
+| `OK` | The current `.node` matches the package version and the install checksum |
+| `MISMATCH` | Version tag does not match |
+| `CORRUPT` | File contents do not match the SHA256 recorded at install time (`status` cannot detect this) |
+| `MISSING` / `UNVERIFIED` / `UNREADABLE` | File missing / no install metadata / cannot be read |
 
-`verify --json` 输出 `packageVersion` / `expectedTag` / `installedTag` /
-`present` / `size` / `expectedSha256` / `actualSha256` / `state`。
+`verify --json` outputs `packageVersion` / `expectedTag` / `installedTag` /
+`present` / `size` / `expectedSha256` / `actualSha256` / `state`.
 
-> `status` 只看元数据 tag；文件被替换但元数据没动时仍会报 OK，
-> 这种场景要用 `verify`。
+> `status` only looks at the metadata tag; if the file was replaced but the metadata was not
+> touched it still reports OK. Use `verify` for that scenario.
 
 ## star / update
 
 ```bash
-jsql star                    # 浏览器 OAuth 授权确认 star
-jsql star --token-check      # 用 GITHUB_TOKEN / gh 直接查 API，不开浏览器
-jsql star --reset            # 清除已确认状态
-jsql update                  # 检查/安装新版本
-jsql update --check          # 只看不装
-jsql update --dry-run        # 打印将要执行的命令（离线 JSQL_OFFLINE=1 也可用，退出码 0）
+jsql star                    # browser OAuth authorization to confirm a star
+jsql star --token-check      # query the API directly via GITHUB_TOKEN / gh, without opening a browser
+jsql star --reset            # clear the confirmed state
+jsql update                  # check for / install a new version
+jsql update --check          # check only, do not install
+jsql update --dry-run        # print the commands that would run (works offline with JSQL_OFFLINE=1, exit code 0)
 ```
 
-是否 star 过只以本地 `~/.jsqlmr` 为准（可用 `JSQL_MR_PATH` 覆盖）。
-`JSQL_NO_STAR_NAG=1` 可静音启动提示；提示本身不联网。
+Whether you have starred is determined solely by the local `~/.jsqlmr` (can be overridden with `JSQL_MR_PATH`).
+`JSQL_NO_STAR_NAG=1` silences the startup prompt; the prompt itself makes no network requests.
 
-## serve — 单端口多协议服务器
+## serve — single-port multi-protocol server
 
 ```bash
 jsql serve --port 3306 --data-dir ./data --no-auth
 jsql serve --port 3306 --host 127.0.0.1 --data-dir ./data --no-auth --log
-jsql serve --port 3306 --mysql-only      # 只提供 MySQL 协议（旧行为）
+jsql serve --port 3306 --mysql-only      # serve only the MySQL protocol (legacy behavior)
 ```
 
-> 默认（不带 `--no-auth`）服务器拒绝所有客户端连接；`--no-auth` 仅用于本地开发，
-> 生产环境请先配置认证再对外暴露。
+> By default (without `--no-auth`) the server rejects all client connections; `--no-auth` is for local
+> development only. In production, configure authentication before exposing the server externally.
 
-| 选项 | 说明 |
+| Option | Description |
 | --- | --- |
-| `--port`, `-p` | 监听端口（默认 3306） |
-| `--host` | 监听地址（默认 127.0.0.1） |
-| `--data-dir` | 数据库存储目录 |
-| `--no-auth` | 允许无认证连接 |
-| `--log` | 把执行的查询打到 stdout |
-| `--mysql-only` | 只启动 MySQL Wire Protocol，不做协议嗅探；PG/Mongo/Redis 客户端误连时服务端回对应协议的可读错误（PG `08P01` / Mongo OP_MSG error / Redis `-ERR`）并关闭连接 |
+| `--port`, `-p` | Listening port (default 3306) |
+| `--host` | Listen address (default 127.0.0.1) |
+| `--data-dir` | Directory for database storage |
+| `--no-auth` | Allow unauthenticated connections |
+| `--log` | Print executed queries to stdout |
+| `--mysql-only` | Start only the MySQL Wire Protocol without protocol sniffing; when PG/Mongo/Redis clients connect by mistake, the server replies with a readable error in the matching protocol (PG `08P01` / Mongo OP_MSG error / Redis `-ERR`) and closes the connection |
 
 ```bash
 mysql -h 127.0.0.1 -P 3306 -u root
@@ -96,16 +97,16 @@ mongosh "mongodb://127.0.0.1:3306/app?directConnection=true"
 redis-cli -h 127.0.0.1 -p 3306 PING
 ```
 
-协议按连接首包嗅探：OP_MSG/OP_QUERY → MongoDB，`0x00` → PostgreSQL，
-`0x0a/0x0d` → MySQL，其余按 Redis 处理。MySQL 客户端等服务器先发握手包，
-因此 200ms 内没有字节的连接默认按 MySQL 处理（可用 `idleProtocol` 改成
-`redis` / `pg` / `mongo`）。
+The protocol is sniffed from the first packet of each connection: OP_MSG/OP_QUERY → MongoDB, `0x00` → PostgreSQL,
+`0x0a/0x0d` → MySQL, and everything else is treated as Redis. MySQL clients wait for the server to send a
+handshake packet first, so connections with no bytes within 200ms are treated as MySQL by default
+(`idleProtocol` can be changed to `redis` / `pg` / `mongo`).
 
-> 旧文档里的 `--mysql` / `--pg` / `--redis` / `--mongo` 四个旗标从未实现，
-> 现在统一由协议嗅探处理；`--password` / `--auto-save` / `--save-interval`
-> 同样不存在。
+> The four flags `--mysql` / `--pg` / `--redis` / `--mongo` from the old docs were never implemented;
+> protocol sniffing now handles everything uniformly. `--password` / `--auto-save` / `--save-interval`
+> do not exist either.
 
-### 多协议：Node API
+### Multi-protocol: Node API
 
 ```js
 const { createMultiServer } = require('jsql-neo');
@@ -113,10 +114,10 @@ const srv = createMultiServer({ port: 3306, host: '0.0.0.0', dataDir: './data', 
 srv.listen(() => console.log('listening on', srv.address.port));
 ```
 
-也可按需单独启动某个协议栈（`createPgServer` / `createMongoServer` /
-`createRedisServer`），各自监听独立端口。
+You can also start a single protocol stack on demand (`createPgServer` / `createMongoServer` /
+`createRedisServer`), each listening on its own port.
 
-## server — 后台多协议服务
+## server — background multi-protocol service
 
 ```bash
 jsql server start --port 3306 --data-dir ./data --no-auth
@@ -124,25 +125,26 @@ jsql server status
 jsql server stop
 ```
 
-`jsql server start` 以 detached 后台进程运行 `bin/jsql-server`，与 `jsql serve`
-共用 `createMultiServer` 的同一端口四协议嗅探（MySQL / PostgreSQL / MongoDB /
-Redis）；`--port` / `--host` / `--data-dir` / `--no-auth` 与 `--config` 均透传，
-PID 与日志位于 `~/.jsql/`。
+`jsql server start` runs `bin/jsql-server` as a detached background process, sharing `createMultiServer`'s
+single-port four-protocol sniffing (MySQL / PostgreSQL / MongoDB / Redis) with `jsql serve`;
+`--port` / `--host` / `--data-dir` / `--no-auth` and `--config` are all passed through,
+and the PID and logs live in `~/.jsql/` (PID file `~/.jsql/server.pid`; exit code 0 on success — see the start / stop / status section below).
 
 ## ui / tui / redis / bench
 
 ```bash
-jsql ui --port 8080                         # Web 管理界面 + HTTP API
-jsql tui --data-dir ./data                  # 交互式 SQL 终端（历史、Tab、CJK 对齐）
-jsql redis --port 6379 --data-dir ./data    # 独立 Redis 协议服务器
-jsql bench --rows 10000 --iterations 100    # 内置基准
+jsql ui --port 8080                         # Web admin UI + HTTP API
+jsql tui --data-dir ./data                  # interactive SQL terminal (history, Tab, CJK alignment)
+jsql redis --port 6379 --data-dir ./data    # standalone Redis protocol server
+jsql bench --rows 10000 --iterations 100    # built-in benchmark
 ```
 
-> `jsql ui` 只监听回环地址时，浏览器同源页面可直接查询；加 `--auth-token <token>` 后，
-> 所有 `/api/*` 请求需带 `Authorization: Bearer <token>`。内置控制台收到 401 后会显示
-> token 输入条（仅保存在本机 `localStorage`），之后请求自动附带 Bearer 头。
+> When `jsql ui` listens on a loopback address only, same-origin browser pages can query it directly; with
+> `--auth-token <token>`, all `/api/*` requests must carry `Authorization: Bearer <token>`. After receiving a 401,
+> the built-in console shows a token input bar (stored only in the local `localStorage`), and subsequent requests
+> automatically include the Bearer header.
 
-## export / import — 数据迁移
+## export / import — data migration
 
 ```bash
 jsql export users backup.json
@@ -152,19 +154,19 @@ jsql import data.json --db ./data/app.json
 jsql import data.csv --table users --db ./data/app.json
 ```
 
-| 选项 | 说明 |
+| Option | Description |
 |---|---|
-| `--db` | 目标数据库文件（默认 `./db.json`） |
-| `--table` | CSV 导入的目标表（必需） |
-| `--strict` | 导入遇错即中止 |
-| `--overwrite` | 已存在的同名表先替换再导入，而不是报 `Table already exists`（JSON / CSV 导入均生效） |
-| `--json` | 输出机器可读结果 |
+| `--db` | Target database file (default `./db.json`) |
+| `--table` | Target table for CSV import (required) |
+| `--strict` | Abort the import on the first error |
+| `--overwrite` | Replace an existing table of the same name before importing instead of reporting `Table already exists` (applies to both JSON and CSV imports) |
+| `--json` | Output machine-readable results |
 
-> CSV 导入要求目标表已存在。表不存在时，先用 SQL 建表，或在 CSV 同目录放
-> `<file>.csv.schema.json`（形如 `{"id":"integer primary key","name":"string"}`）
-> 供导入时自动建表；报错信息会给出对应的下一步。
+> CSV import requires the target table to exist. If the table does not exist, create it with SQL first, or place
+> `<file>.csv.schema.json` (e.g. `{"id":"integer primary key","name":"string"}`) in the same directory as the CSV
+> so the table is created automatically during import; the error message points to the corresponding next step.
 
-## plugin — 插件注册表
+## plugin — plugin registry
 
 ```bash
 jsql plugin list
@@ -174,19 +176,19 @@ jsql plugin uninstall <name>
 jsql plugin info <name>
 ```
 
-安装的插件（如 `xql`）会在 `new Database()` 时自动加载，也可在代码里 `db.use('xql')`。
-这组命令访问远端 registry，离线时给出明确原因。
+Installed plugins (such as `xql`) are loaded automatically when `new Database()` is called, and you can also
+use `db.use('xql')` in code. These commands access the remote registry and give a clear reason when offline.
 
 ## version
 
 ```bash
 jsql version
-# 6.11.6
+# 6.11.7
 ```
 
-## server — 后台常驻服务（start / stop / status）
+## server — background daemon service (start / stop / status)
 
-`jsql server` 以 detached 子进程方式在后台运行 MySQL 兼容协议服务（多协议嗅探同 `serve`），并支持查看状态与停止。
+`jsql server` runs a MySQL-compatible protocol service in the background as a detached child process (with the same multi-protocol sniffing as `serve`), and supports checking status and stopping it.
 
 ```bash
 jsql server start --port 3828 --no-auth --data-dir ./srvdata
@@ -197,36 +199,36 @@ jsql server status
 jsql server stop
 # jsql server stopped (pid 7580).
 jsql server status
-# jsql server is not running.   （退出码 1）
+# jsql server is not running.   (exit code 1)
 ```
 
-- 状态/日志文件：`~/.jsql/server.pid`（PID + 启动令牌）、`~/.jsql/server.json`（启动配置）、`~/.jsql/server.log`（子进程日志）。
-- 选项：`--port/-p`（默认 3306）、`--host`（默认 127.0.0.1）、`--data-dir/-d`（默认内存）、
-  `--auth/-a user:password[:db1,db2]`（可重复）、`--no-auth`（仅本地开发）、`--config <json>`。
-- 退出码：`start` / `stop` 成功为 0；`status` 运行中为 0、未运行为 1（便于脚本/CI 判活，语义同 `systemctl status`）；
-  缺少或写错 action（如 `jsql server`、`jsql server reboot`）时打印用法并以 1 退出。
-- `jsql server --help` 或 description 中的用法为 `jsql server <start|stop|status>`。
+- Status/log files: `~/.jsql/server.pid` (PID + startup token), `~/.jsql/server.json` (startup config), `~/.jsql/server.log` (child process log).
+- Options: `--port/-p` (default 3306), `--host` (default 127.0.0.1), `--data-dir/-d` (default in-memory),
+  `--auth/-a user:password[:db1,db2]` (repeatable), `--no-auth` (local development only), `--config <json>`.
+- Exit codes: `start` / `stop` return 0 on success; `status` returns 0 when running and 1 when not running (convenient for liveness checks in scripts/CI, with semantics like `systemctl status`);
+  if the action is missing or misspelled (such as `jsql server`, `jsql server reboot`), usage is printed and it exits with 1.
+- The usage shown by `jsql server --help` or in the description is `jsql server <start|stop|status>`.
 
-## 通用选项
+## Common options
 
-| 选项 | 说明 |
+| Option | Description |
 |---|---|
-| `--port, -p` | 端口号（`serve` / `ui` / `redis` 可用） |
-| `--host` | 监听地址（默认 127.0.0.1） |
-| `--data-dir, -d` | 数据目录 |
-| `--no-auth` | 允许无认证连接（仅本地开发） |
-| `--log` | 把执行的查询 / 命令打到 stdout |
-| `--json` | 以 JSON 输出（export / import / bench / plugin / native verify） |
+| `--port, -p` | Port number (available for `serve` / `ui` / `redis`) |
+| `--host` | Listen address (default 127.0.0.1) |
+| `--data-dir, -d` | Data directory |
+| `--no-auth` | Allow unauthenticated connections (local development only) |
+| `--log` | Print executed queries / commands to stdout |
+| `--json` | JSON output (export / import / bench / plugin / native verify) |
 
-> 不存在 `--password` / `--auto-save` / `--save-interval` / `--verbose` 这些旧
-> 文档中的旗标；认证请用 `--auth`（`redis` / `server`）或 `--auth-token`（`ui`）。
+> The flags `--password` / `--auto-save` / `--save-interval` / `--verbose` from the old
+> docs do not exist; for authentication use `--auth` (`redis` / `server`) or `--auth-token` (`ui`).
 
-## 维护者：发版门禁
+## Maintainers: release gate
 
 ```bash
 npm run check:release
 ```
 
-校验三处版本标记一致，并要求 CHANGELOG 含当前版本章节。已接进
-`npm test` / `test:all` 与 `publish.yml` 发布前 —— 漏写 CHANGELOG 就发不了版。
-纯本地静态检查，不联网；`[Unreleased]` 有内容只给 WARN，不阻碍日常开发。
+It verifies that the version markers in three places agree and requires CHANGELOG to contain a section for the current version. It is wired into
+`npm test` / `test:all` and before publishing in `publish.yml` — if you forget the CHANGELOG entry, you cannot release.
+It is a purely local static check with no network access; non-empty `[Unreleased]` only produces a WARN and does not block day-to-day development.

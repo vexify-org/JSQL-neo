@@ -101,7 +101,7 @@ function mongoCall(srv, pkt) {
   }
   {
     const doc = fs.readFileSync(path.join(ROOT, 'doc', 'api-reference.md'), 'utf8');
-    ok('api-reference.md 文档口径为默认 READ_COMMITTED', /默认 READ_COMMITTED/.test(doc));
+    ok('api-reference.md 文档口径为默认 READ_COMMITTED', /default READ_COMMITTED/.test(doc));
   }
 
   /* ================= #462 多语句门禁 ================= */

@@ -1,15 +1,15 @@
-# 快速开始
+# Quick Start
 
-> 适用于 **v6.11.6**。
+> Applies to **v6.11.7**.
 
-## 安装
+## Installation
 
 ```bash
 npm install jsql-neo
-npx jsql-neo --version   # 6.11.6（裸版本号，与 `jsql version` 输出一致）
+npx jsql-neo --version   # 6.11.7 (bare version number, identical to `jsql version` output)
 ```
 
-## 三行代码
+## Three Lines of Code
 
 ```js
 const { Database, executeSQL } = require('jsql-neo');
@@ -24,20 +24,20 @@ const { Database, executeSQL } = require('jsql-neo');
 })();
 ```
 
-> CJS 里没有顶层 `await`，所以包一层 `async` IIFE；ESM 里可直接写 `await`。
+> CJS has no top-level `await`, so wrap it in an `async` IIFE; in ESM you can use `await` directly.
 
-## 内存模式 vs 磁盘模式
+## Memory Mode vs. Disk Mode
 
-| 模式 | 用法 | 适用场景 |
+| Mode | Usage | Use cases |
 |---|---|---|
-| 内存 | `new Database(':memory:')` | 测试、缓存 |
-| 磁盘 | `new Database('./data/app', { mode: 'disk' })` | 生产持久化 |
-| 混合 | `new Database('./data', { mode: 'hybrid', flushInterval: 3000 })` | 平衡性能与持久化 |
+| Memory | `new Database(':memory:')` | Tests, caching |
+| Disk | `new Database('./data/app', { mode: 'disk' })` | Production persistence |
+| Hybrid | `new Database('./data', { mode: 'hybrid', flushInterval: 3000 })` | Balance between performance and persistence |
 
-单文件模式 `new Database('./data/db.json')` 默认**每一步写入都落盘**：变更发生时立刻往
-`db.json.wal` 追加一条记录并 `write()` 到内核，`kill -9` 不丢已提交数据；`fsync` 按
-`walSyncInterval`（默认 20ms）窗口合并，`0` 关闭合并恢复逐条同步；`save()` / `close()` 只做
-检查点（写快照 + 清空 WAL）。细节见 [API 参考 · 持久化与 WAL](api-reference.md#持久化与-wal)。
+In single-file mode, `new Database('./data/db.json')` **persists every write step by default**: when a change occurs it immediately appends a record to
+`db.json.wal` and `write()`s it to the kernel, so `kill -9` does not lose committed data; `fsync` is coalesced
+in windows of `walSyncInterval` (default 20ms), and setting it to `0` disables coalescing to sync each record; `save()` / `close()` only perform
+checkpoints (write a snapshot + clear the WAL). For details, see [API Reference · Persistence and WAL](api-reference.md#persistence-and-wal).
 
 ## Web UI
 
@@ -45,25 +45,25 @@ const { Database, executeSQL } = require('jsql-neo');
 npx jsql-neo ui --port 8080
 ```
 
-然后打开 http://localhost:8080
+Then open http://localhost:8080
 
-> 只监听回环地址时，浏览器同源页面可直接查询；对外暴露请加 `--auth-token <token>`，API 将要求 Bearer 认证。
+> When listening only on loopback, same-origin browser pages can query directly; to expose it externally add `--auth-token <token>`, and the API will require Bearer authentication.
 
-## 多协议服务器
+## Multi-Protocol Server
 
-一个端口，同时服务 MySQL / PostgreSQL / MongoDB / Redis 客户端：
+One port serving MySQL / PostgreSQL / MongoDB / Redis clients at the same time:
 
 ```bash
 npx jsql-neo serve --port 3306 --no-auth
-# MySQL 客户端: mysql -h 127.0.0.1 -P 3306
-# PostgreSQL 客户端: psql -h 127.0.0.1 -p 3306
-# MongoDB 客户端: mongosh mongodb://127.0.0.1:3306
-# Redis 客户端: redis-cli -p 3306
+# MySQL client: mysql -h 127.0.0.1 -P 3306
+# PostgreSQL client: psql -h 127.0.0.1 -p 3306
+# MongoDB client: mongosh mongodb://127.0.0.1:3306
+# Redis client: redis-cli -p 3306
 ```
 
-> `--no-auth` 仅用于本地开发；默认情况下服务器拒绝所有客户端连接，生产环境请先配置认证再对外暴露。
+> `--no-auth` is for local development only; by default the server rejects all client connections, so configure authentication before exposing it in production.
 
-## 浏览器 / WASM 模式
+## Browser / WASM Mode
 
 ```js
 import { JSQL } from 'jsql-neo/wasm/browser.mjs';
@@ -81,12 +81,12 @@ console.log(await db.find('users', {})); // [{ id: 1, name: 'Alice', … }]
 db.stop();
 ```
 
-> 浏览器里 `start()` 会自动加载同目录的 `browser_bg.wasm`；WASM 引擎提供
-> `createTable` / `insert` / `find` / `findById` / `count` / `updateById` 等方法
-> （没有 `executeSQL`）。
+> In the browser, `start()` automatically loads `browser_bg.wasm` from the same directory; the WASM engine provides
+> methods such as `createTable` / `insert` / `find` / `findById` / `count` / `updateById`
+> (there is no `executeSQL`).
 
-## 进阶
+## Going Further
 
-- 详细用法见 [API 参考](api-reference.md)
-- CLI 命令见 [CLI 命令](cli.md)
-- SQL 语法见 [SQL 参考](sql-reference.md)
+- For detailed usage, see the [API Reference](api-reference.md)
+- For CLI commands, see [CLI Commands](cli.md)
+- For SQL syntax, see the [SQL Reference](sql-reference.md)

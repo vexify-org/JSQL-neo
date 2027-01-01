@@ -169,7 +169,7 @@ async function start(opts = {}) {
     try {
       await t('audit17 U3-13 JSON 列：JSON.stringify 入参往返为对象；直连 API 对象入参自动序列化；文档写明口径', async () => {
         const doc = fs.readFileSync(path.join(ROOT, 'doc', 'mysql.md'), 'utf8');
-        assert.ok(/JSON 列与参数绑定/.test(doc), 'doc/mysql.md 应说明 JSON 列参数绑定口径');
+        assert.ok(/JSON columns and parameter binding/.test(doc), 'doc/mysql.md 应说明 JSON 列参数绑定口径');
         assert.ok(/JSON\.stringify/.test(doc), '文档应写明对象需 JSON.stringify');
         await c.query('CREATE TABLE tj (id INT, js JSON)');
         const obj = { name: 'A', n: 3, nested: [1, 2] };

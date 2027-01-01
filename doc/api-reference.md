@@ -1,105 +1,102 @@
-# API 参考
+# API Reference
 
-> 适用于 **v6.11.6**。
+> Applies to **v6.11.7**.
 
 ## Database
 
 ```js
 const { Database } = require('jsql-neo');
 
-// 内存模式
+// Memory mode
 const mem = new Database(':memory:');
 
-// 磁盘模式（目录存储，stop() 时自动刷盘）
+// Disk mode (directory storage, flushed automatically on stop())
 const disk = new Database('./data/app', { mode: 'disk' });
 
-// 混合模式（LRU + 异步刷盘）
+// Hybrid mode (LRU + asynchronous flush)
 const hybrid = new Database('./data', { mode: 'hybrid', flushInterval: 3000 });
 
-// 旧版单文件 JSON 模式（每次写入即 append 到 .wal，fsync 按窗口合并，save()/close() 只做检查点）
+// legacy single-file JSON mode (each write appends to .wal, fsync merged by window, save()/close() only do checkpoints)
 const legacy = new Database('./data/db.json');
 
-// 下面各节示例统一使用这个内存库
+// The examples in the following sections all use this in-memory database
 const db = new Database(':memory:');
 ```
 
-### 构造函数选项
+### Constructor options
 
 ```ts
 interface DatabaseOptions {
-  mode?: 'memory' | 'hybrid' | 'disk';              // 存储模式，默认 memory
-  autoSave?: boolean;                               // 旧文件模式自动保存，默认 true
-  autoSaveInterval?: number;                        // 旧文件模式自动保存间隔 ms，默认 0（每次写立即存）
-  memReserveMB?: number;                            // 混合模式预留内存 MB，默认 512
-  flushInterval?: number;                           // 混合/磁盘模式刷盘间隔 ms，默认 hybrid 200 / disk 50
-  encryptKey?: string;                              // AES-256-CBC 密钥（16/24/32 字节）
-  versioning?: boolean;                             // 行版本历史，默认 false
-  wal?: boolean;                                    // 旧文件模式 WAL，默认 true；传 false 退回旧语义
-  walCheckpointOps?: number;                        // WAL 累积多少条后自动检查点，默认 1000，0 禁用
-  walSyncInterval?: number;                         // WAL fsync 合并窗口 ms，默认 20；0 = 每条都 fsync
-  isolationLevel?: 'READ_COMMITTED' | 'REPEATABLE_READ'; // 默认 READ_COMMITTED
-  slowQueryThreshold?: number;                      // 慢查询阈值 ms，默认 100，<0 禁用
-  fileLock?: boolean;                               // 文件锁，默认 true（文件/目录模式开启，内存模式关闭）
+  mode?: 'memory' | 'hybrid' | 'disk';              // storage mode, default memory
+  autoSave?: boolean;                               // auto-save in legacy file mode, default true
+  autoSaveInterval?: number;                        // auto-save interval in legacy file mode (ms), default 0 (save immediately on every write)
+  memReserveMB?: number;                            // reserved memory in hybrid mode (MB), default 512
+  flushInterval?: number;                           // flush interval in hybrid/disk mode (ms), default 200 for hybrid / 50 for disk
+  encryptKey?: string;                              // AES-256-CBC key (16/24/32 bytes)
+  versioning?: boolean;                             // row version history, default false
+  wal?: boolean;                                    // WAL in legacy file mode, default true; pass false to fall back to legacy semantics
+  walCheckpointOps?: number;                        // automatic checkpoint after this many accumulated WAL entries, default 1000, 0 disables
+  walSyncInterval?: number;                         // WAL fsync merge window (ms), default 20; 0 = fsync every entry
+  isolationLevel?: 'READ_COMMITTED' | 'REPEATABLE_READ'; // default READ_COMMITTED
+  slowQueryThreshold?: number;                      // slow query threshold (ms), default 100, <0 disables
+  fileLock?: boolean;                               // file lock, default true (enabled in file/directory mode, disabled in memory mode)
 }
 ```
 
-### 初始化 / 停止
+### Initialization / shutdown
 
-构造函数即完成初始化，没有 `init()`；数据操作全部返回 Promise。
+The constructor performs initialization; there is no `init()`. All data operations return a Promise.
 
 ```js
-await db.stop();                    // 停止（目录模式会自动刷盘；旧文件模式做一次检查点）
-await db.flush();                   // 手动刷盘（旧文件模式等价于 save()）
-db.save();                          // 旧文件模式：写快照并清空 WAL（检查点）
-db.backup('./backup.json');         // 备份全部表为 JSON 文件
-db.close();                         // 保存并清理定时器
+await db.stop();                    // stop (directory mode flushes automatically; legacy file mode performs one checkpoint)
+await db.flush();                   // manual flush (equivalent to save() in legacy file mode)
+db.save();                          // legacy file mode: write a snapshot and clear the WAL (checkpoint)
+db.backup('./backup.json');         // back up all tables to a JSON file
+db.close();                         // save and clean up timers
 ```
 
-### 持久化与 WAL
+### Persistence and WAL
 
-单文件模式（`new Database('./data/db.json')`）不是「内存中改完、退出时才落盘」。
-每次写入都会在处理该次变更时立刻往 `<file>.wal` 追加一条 JSONL 并 `write()` 到内核，
-覆盖 `insert` / `insertMany` / `update` / `updateById` / `remove` / `removeById` /
-`softDelete` / `truncate`，所以进程被 `kill -9` 也不会丢已完成的写入。
-`fsync` 默认按 `walSyncInterval`（20ms）窗口合并，避免逐条刷盘；传 `0` 恢复逐条同步
-（最严格，约为合并模式的 1/10 吞吐）。每条记录仍是单独 append 的；需要在某个精确时刻
-保证抗掉电，调用 `db.syncWAL()`（只 fsync WAL，不写快照），比 `save()` 轻得多。
-`save()` / `close()` / `stop()` 会先补齐窗口内未刷写的数据。
+Single-file mode (`new Database('./data/db.json')`) does not work as "mutate in memory, write to disk only on exit".
+Every write immediately appends a JSONL record to `<file>.wal` and `write()`s it to the kernel while processing that change,
+covering `insert` / `insertMany` / `update` / `updateById` / `remove` / `removeById` /
+`softDelete` / `truncate`, so a `kill -9` of the process does not lose completed writes.
+`fsync` is merged by `walSyncInterval` (20ms) windows by default to avoid flushing per entry; passing `0` restores per-entry syncing
+(the strictest, roughly 1/10 the throughput of merged mode). Each record is still appended individually; if you need
+power-loss safety at an exact moment, call `db.syncWAL()` (fsync the WAL only, no snapshot), which is much lighter than `save()`.
+`save()` / `close()` / `stop()` first flush any data still pending within the window.
 
-- **检查点**：`save()` / `close()` / `stop()` / 目录模式 `flush()` 会把当前全量数据写成快照，
-  然后清空 WAL。这只影响恢复速度，不影响数据是否已经落盘。
-- **自动检查点**：WAL 累积 `walCheckpointOps` 条（默认 1000）后自动跑一次快照，防止日志无限增长；
-  事务进行中会跳过。设为 `0` 关闭。
-- **回放**：启动时读快照 + 按 `sequence` 顺序重放 WAL，按主键幂等覆盖，不会重复插行；
-  崩溃时写了一半的尾行会被丢弃。
-- **例外**：`mode: 'hybrid' | 'disk'`（目录存储）和设置了 `encryptKey` 的加密库默认**不**开 WAL
-  （WAL 是明文），需要显式传 `wal: true`。传 `wal: false` 则退回旧的「内存态 + 退出时 `save()`」语义。
-- **主路径（legacy 单文件 `new Database(file)`）实际行为**：`autoSaveInterval` 为 0（默认）时每次写后同步 `save()`
-  （写全量快照 + 立即 `_checkpoint()` 清空并删除 `.wal`），因此 `.wal` 帧只瞬时存在、调用返回后不可观测，
-  `walCheckpointOps` / `walSyncInterval` / `syncWAL()` 在该路径不产生额外效果（持久性由同步快照保证）。
-  上述「逐写 WAL 帧」在 `compat/v1` 文件模式路径可观测；主路径需设 `autoSaveInterval > 0` 才会让帧累积到定时器触发。
+- **Checkpoints**: `save()` / `close()` / `stop()` / directory-mode `flush()` write the current full dataset as a snapshot,
+  then clear the WAL. This only affects recovery speed, not whether data has already reached disk.
+- **Automatic checkpointing**: after the WAL accumulates `walCheckpointOps` entries (default 1000), a snapshot runs automatically to prevent
+  unbounded log growth; it is skipped while a transaction is in progress. Set to `0` to disable.
+- **Replay**: on startup, read the snapshot + replay the WAL in `sequence` order, overwriting idempotently by primary key so rows are not inserted twice;
+  a half-written trailing line from a crash is discarded.
+- **Exceptions**: `mode: 'hybrid' | 'disk'` (directory storage) and encrypted databases with `encryptKey` set do **not** enable WAL by default
+  (the WAL is plaintext); pass `wal: true` explicitly. Passing `wal: false` falls back to the old "in-memory state + `save()` on exit" semantics.
+- **Actual behavior of the main path (legacy single-file `new Database(file)`)**: when `autoSaveInterval` is 0 (the default), each write is followed by a synchronous `save()` (writing a full snapshot + immediately `_checkpoint()` to clear and delete the `.wal`), so `.wal` frames only exist momentarily and are not observable after the call returns; `walCheckpointOps` / `walSyncInterval` / `syncWAL()` have no additional effect on this path (durability is guaranteed by the synchronous snapshot). The "per-write WAL frames" described above are observable on the `compat/v1` file-mode path; the main path needs `autoSaveInterval > 0` for frames to accumulate until the timer fires.
 
 ```js
-const db = new Database('./data/db.json', { walCheckpointOps: 5000 }); // 更少快照、更长 WAL
-const plain = new Database('./data/db.json', { wal: false });         // 旧语义
+const db = new Database('./data/db.json', { walCheckpointOps: 5000 }); // fewer snapshots, longer WAL
+const plain = new Database('./data/db.json', { wal: false });         // legacy semantics
 ```
 
-恢复数据：`db.restore('./backup.json')` 按备份逐表灌回行；目标库缺失的表会按备份里持久化的 schema 自动建表（旧备份不带 schema 时按行推断结构），无需预先 `createTable`；内存里的整体导出/导入用 `db.export()` / `db.import(data)`。
+Restoring data: `db.restore('./backup.json')` loads rows back table by table from the backup; tables missing in the target database are created automatically from the schema persisted in the backup (older backups without a schema infer the structure from the rows), with no need to call `createTable` beforehand; for a full in-memory export/import use `db.export()` / `db.import(data)`.
 
-### 表操作
+### Table operations
 
 ```js
-await db.createTable('posts', { title: { type: 'string' } });   // 建表
-await db.truncate('posts');                                      // 清空表（不是 truncateTable）
-await db.renameTable('posts', 'articles');                       // 改名
-await db.dropTable('articles');                                  // 删表
+await db.createTable('posts', { title: { type: 'string' } });   // create table
+await db.truncate('posts');                                      // empty the table (not truncateTable)
+await db.renameTable('posts', 'articles');                       // rename
+await db.dropTable('articles');                                  // drop table
 
-await db.getTables();                 // → string[]（不是 listTables）
+await db.getTables();                 // → string[] (not listTables)
 await db.getTableSchema('users');     // → TableSchema
 db.stats();                           // → { tables, views, triggers, totalRows, ... }
 ```
 
-### 数据操作
+### Data operations
 
 ```js
 await db.createTable('users', {
@@ -112,7 +109,7 @@ await db.insertMany('users', [
   { id: 2, name: 'Bob', age: 17 },
 ]);
 
-await db.insert('users', { id: 9, name: 'Dave', age: 25 });   // → 主键数组
+await db.insert('users', { id: 9, name: 'Dave', age: 25 });   // → primary key array
 await db.find('users', { age: { $gte: 18 } }, { limit: 10 }); // → Row[]
 await db.findById('users', 1);                                // → Row | null
 await db.count('users', { age: { $gte: 18 } });               // → number
@@ -122,9 +119,9 @@ await db.removeWhere('users', { name: 'Eve' });
 await db.removeById('users', 9);
 ```
 
-Database 上没有 `findOne`，取单行用 `(await db.find(table, filter))[0]` 或 `db.findById`。
+There is no `findOne` on Database; to get a single row use `(await db.find(table, filter))[0]` or `db.findById`.
 
-### SQL 执行
+### SQL execution
 
 ```js
 const { Database, executeSQL } = require('jsql-neo');
@@ -133,20 +130,20 @@ const db = new Database(':memory:');
 await executeSQL(db, "CREATE TABLE users (id INT PRIMARY KEY AUTO_INCREMENT, name TEXT)");
 await executeSQL(db, "INSERT INTO users (name) VALUES ('Alice')");
 
-// 结果信封：{ ok, rows, columns, affectedRows, rowCount, message, durationMs, ... }
+// Result envelope: { ok, rows, columns, affectedRows, rowCount, message, durationMs, ... }
 const { rows, columns } = await executeSQL(db, "SELECT * FROM users WHERE id = ?", [1]);
 
-// Database 实例上的快捷方式（等价于 executeSQL(db, ...)）
+// Shortcut on a Database instance (equivalent to executeSQL(db, ...))
 const r = await db.query("SELECT name FROM users");
 ```
 
-> `executeSQL` 默认拒绝 SQL 注释（`--`、`#`、`/* */`），需要时传 `{ safety: false }` 或 `{ allowComments: true }`。
+> `executeSQL` rejects SQL comments (`--`, `#`, `/* */`) by default; pass `{ safety: false }` or `{ allowComments: true }` when needed.
 >
-> 自 v6.5.16 起，安全模式默认**单语句**：一次调用的语句条数超过 `maxStatements`（默认 `1`）即拦截；需要一次执行多条语句时显式传 `{ maxStatements: <n> }`，或等价的 `{ allowStacked: true }`。同时拒绝 `DROP TABLE` / `DROP INDEX`，以及无 WHERE 的 `TRUNCATE` / `DELETE` / `UPDATE`（含 `WITH ... DELETE`）。需要写入时显式传 `{ allowWrites: true }`（仅放行 `DROP INDEX` 等显式索引/普通写入 DDL；无 WHERE 的全表 `UPDATE`/`DELETE`、`TRUNCATE`、`DROP TABLE` 仍会被破坏性守卫拦截，服务端协议层已默认放行写入），或 `{ safety: false }` 关闭全部安全检查。
+> Since v6.5.16, safe mode defaults to **single statement**: if the number of statements in one call exceeds `maxStatements` (default `1`), it is rejected; to execute multiple statements at once, explicitly pass `{ maxStatements: <n> }`, or equivalently `{ allowStacked: true }`. It also rejects `DROP TABLE` / `DROP INDEX`, as well as `TRUNCATE` / `DELETE` / `UPDATE` without a WHERE clause (including `WITH ... DELETE`). When writes are needed, explicitly pass `{ allowWrites: true }` (which only allows explicit index DDL such as `DROP INDEX` and ordinary write DDL; full-table `UPDATE`/`DELETE` without WHERE, `TRUNCATE`, and `DROP TABLE` are still blocked by the destructive guard; the server protocol layer allows writes by default), or `{ safety: false }` to disable all safety checks.
 
-### 链式查询（Query）
+### Chained queries (Query)
 
-`Query` 接受一个 **Table 实例**（`db._tables[name]`），不是表名：
+`Query` takes a **Table instance** (`db._tables[name]`), not a table name:
 
 ```js
 const { Query } = require('jsql-neo');
@@ -158,18 +155,18 @@ const q = new Query(db._tables.users)
   .limit(10)
   .offset(0);
 
-q.get();      // → Row[]（执行）
+q.get();      // → Row[] (executes)
 q.first();    // → Row | null
 q.count();    // → number
 q.exists();   // → boolean
-q.toSQL();    // → SQL 字符串（调试用）
+q.toSQL();    // → SQL string (for debugging)
 ```
 
-导出类名是 `Query`，没有 `QueryBuilder`；`db.query()` 是执行 SQL，不返回查询构造器。
+The exported class is `Query`; there is no `QueryBuilder`. `db.query()` executes SQL and does not return a query builder.
 
-### 聚合
+### Aggregation
 
-用 SQL 的 `GROUP BY` / 聚合函数：
+Use SQL `GROUP BY` / aggregate functions:
 
 ```js
 await db.createTable('employees', { dept: { type: 'string' }, salary: { type: 'integer' } });
@@ -189,9 +186,9 @@ const { rows } = await db.query(`
 `);
 ```
 
-Database 上没有 `aggregate()` 方法。
+There is no `aggregate()` method on Database.
 
-### 事务
+### Transactions
 
 ```js
 await db.begin();
@@ -204,7 +201,7 @@ try {
 }
 ```
 
-方法名是 `begin` / `commit` / `rollback`（没有 `beginTransaction`）。保存点：
+The method names are `begin` / `commit` / `rollback` (there is no `beginTransaction`). Savepoints:
 
 ```js
 await db.begin();
@@ -215,9 +212,9 @@ await db.listSavepoints();   // → string[]
 await db.commit();
 ```
 
-### 索引
+### Indexes
 
-索引通过 SQL 创建（Database 上没有 `createIndex` / `dropIndex` / `listIndexes`）：
+Indexes are created through SQL (there is no `createIndex` / `dropIndex` / `listIndexes` on Database):
 
 ```js
 await db.createTable('orders', { user_id: { type: 'integer' }, email: { type: 'string' }, created_at: { type: 'string' } });
@@ -230,35 +227,35 @@ await db.query("DROP INDEX idx_email ON orders", { allowWrites: true });
 ## Table
 
 ```js
-const table = db._tables.users;      // Table 实例
+const table = db._tables.users;      // Table instance
 await table.count();                 // → number
 await table.findOne({ name: 'Alice' });
 await table.findById(1);
-await table.describe();              // → 表结构
+await table.describe();              // → table schema
 table.toJSON();                      // → Row[]
-await table.createIndex('email');    // 字段级索引
+await table.createIndex('email');    // field-level index
 await table.dropIndex('email');
 ```
 
-## 插件与 XQL
+## Plugins and XQL
 
 ```js
-await db.use('xql');                     // 启用内置 XQL 插件（v6.5.12+）
-await db.xqlIndex('users', 'id');        // hash / range 索引
+await db.use('xql');                     // enable the built-in XQL plugin (v6.5.12+)
+await db.xqlIndex('users', 'id');        // hash / range index
 await db.xqlRefresh('users');
 const rows = await db.xql('FROM users |> WHERE id == 1 |> LIMIT 10');
 await db.xqlClear();
 ```
 
-其他 API：`xqlLoad()` / `xqlTables()` / `xqlCollection()` / `xqlIndex()` / `xqlRefresh()` / `xqlClear()`。写入会自动使索引失效，下次查询时重建。插件也可通过 `jsql plugin install <name>` 从注册表安装。
+Other APIs: `xqlLoad()` / `xqlTables()` / `xqlCollection()` / `xqlIndex()` / `xqlRefresh()` / `xqlClear()`. Writes automatically invalidate the indexes, which are rebuilt on the next query. Plugins can also be installed from the registry via `jsql plugin install <name>`.
 
-## 兼容层（jsql 1.0.0）
+## Compatibility layer (jsql 1.0.0)
 
 ```js
 const compat = require('jsql-neo/compat/v1');
-const db = new compat.Database('./data/app');   // 包装 Database
+const db = new compat.Database('./data/app');   // wraps Database
 ```
 
-`V1Database` 把 `createTable` / `dropTable` 变为同步、镜像 `db.<table>` 访问器；`import` 可从行推断 schema 并恢复自增主键，`export` 返回深拷贝。v6 的 `Table` / `Query` 本就同步且签名与 1.0.0 一致，因此兼容层只补齐建表/删表与表访问器。
+`V1Database` makes `createTable` / `dropTable` synchronous and mirrors `db.<table>` accessors; `import` can infer the schema from rows and restore auto-increment primary keys, and `export` returns a deep copy. v6's `Table` / `Query` are already synchronous with signatures consistent with 1.0.0, so the compatibility layer only adds table creation/dropping and table accessors.
 
-详见完整 [README.md](../README.md) 中的完整 API 文档。
+See the full API documentation in [README.md](../README.md).

@@ -33,21 +33,21 @@ Entries discovered by the Agent during task execution should follow this format:
 
 [User Instruction Summary]
 - Date: 2026-11-21
-- Context: 用户要求简化提交与发布流程
+- Context: The user asked to simplify the commit and release workflow
 - Instructions:
-  - 以后完成修改后直接 push 到 main 分支，不再新建分支或走 PR 流程。
+  - After finishing changes, push directly to the main branch from now on; no new branches and no PR flow.
 
 [Project Knowledge Summary]
 - Date: 2026-11-21
 - Context: Discovered by Agent while fixing issues #162-#179
 - Category: Environment Configuration
 - Instructions:
-  - 本环境未预装 node/npm/git/gpg/curl，需通过 apt-get 安装；Node 版本为 v22。
-  - 原生模块在 `native/jsql-neo-native.node`，缺失时可用 `JSQL_NATIVE_DOWNLOAD=1 node postinstall.js` 从 GitHub Release 下载并通过 SHA256 校验。
-  - `npm test` 依赖 curl（star-nag 测试）和原生模块；完整测试应在这两项就绪后运行。
+  - This environment does not ship node/npm/git/gpg/curl preinstalled and they must be installed via apt-get; the Node version is v22.
+  - The native module lives at `native/jsql-neo-native.node`; when missing, run `JSQL_NATIVE_DOWNLOAD=1 node postinstall.js` to download it from the GitHub Release and verify it with SHA256.
+  - `npm test` depends on curl (the star-nag test) and the native module; the full test suite should be run once both are in place.
 
 [User Instruction Summary]
 - Date: 2026-11-21
-- Context: 发布节奏要求
+- Context: Release cadence requirement
 - Instructions:
-  - 每修复 5 个 issue 发一次 tag，版本 patch +1；不要每修 1-2 个就发版。
+  - Tag once every 5 issues fixed, bumping the patch version by 1; do not cut a release after only 1-2 fixes.

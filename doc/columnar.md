@@ -1,84 +1,83 @@
-# 列存（一键转换）
+# Columnar (One-Click Conversion)
 
-> 对应版本 **v6.11.6**。列存是**进程内的查询加速视图**，不是磁盘存储格式。
+> Corresponds to version **v6.11.7**. Columnar storage is an **in-process query acceleration view**, not an on-disk storage format.
 
-## 一键转换
+## One-Click Conversion
 
 ```js
 const { Database } = require('jsql-neo');
 const db = new Database('./data/app.json');
-await db.start();          // Database 打开时即加载，没有 loadDatabase()
+await db.start();          // Loaded when Database opens; there is no loadDatabase()
 
 db.convertToColumnar('events');
 // → { table: 'events', engine: 'columnar', rows: 100000, columns: 4 }
 
-db.convertToRow('events');       // 转回行存
+db.convertToRow('events');       // convert back to row storage
 db._tables.events.isColumnar();  // true / false
 ```
 
-不用建索引、不用改查询：转换后同一条 `SELECT` 自动走列存。
+No need to build indexes or rewrite queries: after conversion, the same `SELECT` automatically uses the columnar path.
 
-## 快路径覆盖哪些查询
+## Which Queries the Fast Path Covers
 
-列存有三条快路径，都是「按列扫、不建行对象」。命中条件如下（全部从严设定，
-任一不满足退回通用行路径 —— 快路径只允许更快，不允许改变结果）：
+Columnar storage has three fast paths, all of which "scan by column without building row objects". The eligibility conditions are as follows (all strictly defined; if any one is not met, the query falls back to the general row path — the fast path is only allowed to be faster, never to change results):
 
-| 路径 | 命中条件 |
+| Path | Eligibility conditions |
 | --- | --- |
-| **扫描 / 投影** | 单表；无 `WHERE` / `GROUP BY` / `HAVING` / `DISTINCT`；投影是简单列引用或 `*`；若带 `ORDER BY`，必须是**单键 + 带 LIMIT**；库里没有 `beforeFind` / `afterFind` 钩子 |
-| **聚合** | 单表、无 `JOIN`；投影**全部**是 `COUNT` / `SUM` / `AVG` / `MIN` / `MAX`；无 `HAVING` / `DISTINCT` / `LIMIT` |
-| **GROUP BY** | 单表；分组键 1~N 列；投影 = 分组列 + 聚合；无 `HAVING` / `DISTINCT`；`ORDER BY` 至多单键且按输出列；支持 `LIMIT` / `OFFSET` |
+| **Scan / projection** | Single table; no `WHERE` / `GROUP BY` / `HAVING` / `DISTINCT`; projections are simple column references or `*`; if `ORDER BY` is present it must be a **single key + with LIMIT**; the database has no `beforeFind` / `afterFind` hooks |
+| **Aggregation** | Single table, no `JOIN`; projections are **all** `COUNT` / `SUM` / `AVG` / `MIN` / `MAX`; no `HAVING` / `DISTINCT` / `LIMIT` |
+| **GROUP BY** | Single table; 1~N grouping key columns; projection = grouping columns + aggregates; no `HAVING` / `DISTINCT`; `ORDER BY` at most a single key on output columns; `LIMIT` / `OFFSET` supported |
 
-`WHERE` 支持 `列 OP 字面量`、`IN` / `NOT IN`、`BETWEEN` / `NOT BETWEEN`、
-`IS [NOT] NULL`，及其 `AND` / `OR` 嵌套组合。参与值为 `NULL` 时按 SQL
-三值逻辑处理（`NULL IN (...)`、`NULL BETWEEN` 都算不命中）。
+`WHERE` supports `column OP literal`, `IN` / `NOT IN`, `BETWEEN` / `NOT BETWEEN`,
+`IS [NOT] NULL`, and their nested `AND` / `OR` combinations. When a participating value is `NULL`, SQL
+three-valued logic applies (`NULL IN (...)` and `NULL BETWEEN` both count as no match).
 
-`ORDER BY ... LIMIT` 的扫描路径只排索引数组、只物化前 K 行；同值用原始下标
-决胜，等价于 `Array.prototype.sort` 的稳定语义，结果与「全排序后切片」逐字节一致。
+The scan path with `ORDER BY ... LIMIT` sorts only an index array and materializes only the first K rows; ties are broken
+by the original subscript, equivalent to the stable semantics of `Array.prototype.sort`, so results are byte-for-byte identical to "full sort then slice".
 
-### 会主动退回通用路径的情况
+### Cases That Actively Fall Back to the General Path
 
-- 表里有 `NULL` 分组键 —— `String(null) === 'null'` 会把 `NULL` 组和字符串
-  `'null'` 组错并成一组；
-- `COUNT(DISTINCT x)` / `SUM(DISTINCT x)`；
-- 非简单列引用（`SUM(a + b)`）；
-- `GROUP BY ... ORDER BY` 多键、或排序键不在输出列里；
-- 列存表参与 `JOIN`（整条查询走行路径）；
-- 注册了 find 钩子。
+- The table has `NULL` grouping keys — `String(null) === 'null'` would incorrectly merge the `NULL` group with the
+  `'null'` string group;
+- `COUNT(DISTINCT x)` / `SUM(DISTINCT x)`;
+- Non-simple column references (`SUM(a + b)`);
+- `GROUP BY ... ORDER BY` with multiple keys, or a sort key that is not among the output columns;
+- A columnar table participates in a `JOIN` (the whole query takes the row path);
+- A find hook is registered.
 
-## 适用场景与限制
+## Use Cases and Limitations
 
-**适合**：批量导入 → 转换 → 反复扫描 / 聚合（读多写少的 OLAP 场景、长驻服务）。
+**Good for**: bulk import → convert → repeated scans / aggregations (read-heavy, write-light OLAP scenarios, long-running services).
 
-| 限制 | 原因 |
+| Limitation | Reason |
 | --- | --- |
-| 任何写入都会让列存失效 | `_rows` 是唯一权威数据，列存只是派生缓存。写入后自动回退行存，需要重新转换 —— 这样绝不会读到两份不一致的数据。 |
-| 不落盘 | 列存不写进 `db.json`。进程重启后需要重新 `convertToColumnar`。 |
-| `JOIN` 不吃红利 | 列存表参与 JOIN 时整条查询退回行路径。这是 6.7.0 的已知缺口。 |
-| 有 find 钩子时扫描路径不启用 | 避免 `beforeFind` / `afterFind` 静默不触发。 |
+| Any write invalidates the columnar form | `_rows` is the single source of truth; the columnar form is just a derived cache. After a write it automatically falls back to row storage and needs to be converted again — this way you never read two inconsistent copies of the data. |
+| Not persisted | The columnar form is not written into `db.json`. After a process restart you need to run `convertToColumnar` again. |
+| `JOIN` gets no benefit | When a columnar table participates in a JOIN, the whole query falls back to the row path. This is a known gap in 6.7.0. |
+| The scan path is not enabled when find hooks exist | Avoids `beforeFind` / `afterFind` silently not firing. |
 
-## 基准：与 DuckDB 的真实对比
+## Benchmarks: Real Comparison with DuckDB
 
-同一份 10 万行 × 4 列数据、同样的查询，各 5~10 次取均值（Windows / Node 22，单进程内）：
+Same 100k rows × 4 columns dataset, same queries, average of 5–10 runs each (Windows / Node 22, in a single process):
 
-| 查询 | jsql 行存 | jsql 列存 | DuckDB | 对比 |
+| Query | jsql row storage | jsql columnar | DuckDB | Comparison |
 | --- | --- | --- | --- | --- |
-| `SELECT id LIMIT 10` | 1.8ms | **0.1ms** | 0.6ms | 快 5.8x |
-| `SELECT id`（10 万行） | 34.2ms | **26.3ms** | 70.3ms | 快 2.7x |
-| `SELECT * LIMIT 10` | 3.7ms | **0.1ms** | 0.5ms | 快 6.5x |
-| `SUM(score)` | 29.0ms | **2.6ms** | 0.5ms | 慢 4.7x |
-| `COUNT(*) WHERE age>30` | 30.6ms | **1.0ms** | 0.5ms | 慢 2.0x |
-| `GROUP BY age` | 57.6ms | **5.6ms** | 0.9ms | 慢 6.2x |
-| `ORDER BY age LIMIT 10` | 32.2ms | **11.7ms** | — | 列存内部 2.7x |
+| `SELECT id LIMIT 10` | 1.8ms | **0.1ms** | 0.6ms | 5.8x faster |
+| `SELECT id` (100k rows) | 34.2ms | **26.3ms** | 70.3ms | 2.7x faster |
+| `SELECT * LIMIT 10` | 3.7ms | **0.1ms** | 0.5ms | 6.5x faster |
+| `SUM(score)` | 29.0ms | **2.6ms** | 0.5ms | 4.7x slower |
+| `COUNT(*) WHERE age>30` | 30.6ms | **1.0ms** | 0.5ms | 2.0x slower |
+| `GROUP BY age` | 57.6ms | **5.6ms** | 0.9ms | 6.2x slower |
+| `ORDER BY age LIMIT 10` | 32.2ms | **11.7ms** | — | 2.7x within columnar |
 
-**结论要分开看**：
+**The conclusions should be read separately**:
 
-- **小结果 / 点查**：jsql 更快（2.7~6.5x）。进程内、无 SQL 执行引擎的固定开销；
-  DuckDB 每次查询都有解析与调度成本。
-- **聚合 / 分组**：仍慢 **2~6x**。相比 6.7.0 之前（36~70x）已收窄一个数量级，
-  但 **没有超越 DuckDB，也不宣称超越** —— 对方是原生向量化引擎。
-- **JOIN 后聚合**：未优化，整条走行路径，差距比表内聚合更大。
-- 剩余差距主要在分组分桶的分配与浮点循环的 JIT 效率；继续压需要更底层的实现。
+- **Small results / point lookups**: jsql is faster (2.7~6.5x). In-process, with no fixed overhead of a SQL execution engine;
+  DuckDB pays parsing and scheduling cost on every query.
+- **Aggregation / grouping**: still **2~6x** slower. Compared with before 6.7.0 (36~70x) the gap has narrowed by an order of magnitude,
+  but **it does not surpass DuckDB, nor do we claim it does** — theirs is a native vectorized engine.
+- **Aggregation after JOIN**: not optimized; the whole query takes the row path, and the gap is larger than for in-table aggregation.
+- The remaining gap is mainly in allocation for group bucketing and JIT efficiency of floating-point loops; closing it further requires lower-level implementations.
 
-复现：`npm i duckdb --no-save && node scripts/bench-columnar.js`
-（duckdb 为可选依赖，未装时只报 jsql 两侧数字）。
+Reproduce: `npm i duckdb --no-save && node scripts/bench-columnar.js`
+(duckdb is an optional dependency; when not installed, only the jsql numbers on both sides are reported).

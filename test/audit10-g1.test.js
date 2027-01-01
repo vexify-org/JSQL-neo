@@ -103,7 +103,7 @@ async function t(name, fn) {
     fs.rmSync(file + '.lock', { force: true });
 
     const doc = fs.readFileSync(path.join(ROOT, 'doc', 'api-reference.md'), 'utf8');
-    assert.ok(/fileLock\?: boolean;[^\n]*默认 true/.test(doc), 'api-reference 文档默认值应为 true');
+    assert.ok(/fileLock\?: boolean;[^\n]*default true/.test(doc), 'api-reference 文档默认值应为 true');
     const src = fs.readFileSync(path.join(ROOT, 'lib', 'database.js'), 'utf8');
     assert.ok(/options\.fileLock - 是否启用文件锁（默认 true/.test(src), 'JSDoc 默认值应与实现一致');
   });

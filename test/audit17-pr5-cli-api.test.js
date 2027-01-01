@@ -211,7 +211,7 @@ const { createRedisServer } = require('../lib/redis_server.js');
   });
 
   // ---------- U1-04 [P2]：README insertColumns 示例字节偏移 ----------
-  await t('U1-04 README insertColumns 示例 offsets 为 UTF-8 字节偏移且实跑读回中文', async () => {
+  await t('U1-04 README insertColumns 示例 offsets 为 UTF-8 字节偏移且实跑读回多字节字符', async () => {
     const readme = fs.readFileSync(path.join(ROOT, 'README.md'), 'utf8');
     const blocks = [...readme.matchAll(/```javascript\n([\s\S]*?)\n```/g)].map((m) => m[1]);
     const block = blocks.find((b) => /insertColumns\(/.test(b));
@@ -236,7 +236,7 @@ const { createRedisServer } = require('../lib/redis_server.js');
         name: { offsets: new Uint32Array(offsets), data: buf },
       });
       const rows = await db.find('users', {});
-      assert.deepStrictEqual(rows.map((r) => r.name), ['Alice', 'Bob', '张三']);
+      assert.deepStrictEqual(rows.map((r) => r.name), ['Alice', 'Bob', 'José']);
     } finally {
       await db.stop();
     }

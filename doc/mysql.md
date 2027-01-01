@@ -1,17 +1,17 @@
-# MySQL 协议支持
+# MySQL Protocol Support
 
-> 对应版本 **v6.11.6**。
+> Corresponding version **v6.11.7**.
 
-jsql-neo 内置 MySQL 4.1+ 协议兼容，MySQL 客户端可直接连接，无需任何修改。
+jsql-neo has built-in MySQL 4.1+ protocol compatibility; MySQL clients can connect directly without any modification.
 
-## 支持的客户端
+## Supported clients
 
-| 客户端 | 类型 | 状态 |
+| Client | Type | Status |
 |---|---|---|
-| `mysql2` (npm) | Node.js 驱动 | ✅ 完全支持（含 Promise API） |
-| `mysql` (npm) | Node.js 驱动 | ✅ 完全支持 |
-| Sequelize | ORM | ✅（mysql dialect） |
-| Knex | 查询构建器 | ✅（mysql2 dialect） |
+| `mysql2` (npm) | Node.js driver | ✅ fully supported (including Promise API) |
+| `mysql` (npm) | Node.js driver | ✅ fully supported |
+| Sequelize | ORM | ✅ (mysql dialect) |
+| Knex | query builder | ✅ (mysql2 dialect) |
 | TypeORM | ORM | ✅ |
 | Prisma | ORM | ✅ |
 | phpMyAdmin | Web GUI | ✅ |
@@ -27,12 +27,12 @@ const [rows] = await conn.query('SELECT * FROM users WHERE age > ?', [25]);
 await conn.end();
 ```
 
-## 握手与认证
+## Handshake and authentication
 
-- 协议：MySQL 4.1+ 握手（服务端 greeting 包含 version、thread id、auth plugin）
-- 认证插件：`mysql_native_password`（SHA-1 挑战-响应）
-- `auth: { user: { password, databases } }` — `databases` 支持 `'*'` 或列表
-- `noAuth: true` 跳过认证（仅开发环境）
+- Protocol: MySQL 4.1+ handshake (the server greeting includes version, thread id, auth plugin)
+- Auth plugin: `mysql_native_password` (SHA-1 challenge-response)
+- `auth: { user: { password, databases } }` — `databases` supports `'*'` or a list
+- `noAuth: true` skips authentication (development environments only)
 
 ```js
 const { createMysqlServer } = require('jsql-neo');
@@ -46,17 +46,17 @@ createMysqlServer({
 });
 ```
 
-认证失败返回标准错误：`Access denied for user 'x'@'...' (using password: YES)`。
+Failed authentication returns the standard error: `Access denied for user 'x'@'...' (using password: YES)`.
 
-## 系统变量与元数据表
+## System variables and metadata tables
 
-服务端响应 ORMs 和 GUI 工具连接时发送的系统探测：
+The server responds to system probes sent by ORMs and GUI tools when connecting:
 
-- `SELECT VERSION()` → `8.0.0-jsql-neo`（版本号固定，不随 package.json 变动）
-- 系统变量：`@@version`、`@@version_comment`、……
+- `SELECT VERSION()` → `8.0.0-jsql-neo` (the version number is fixed and does not change with package.json)
+- System variables: `@@version`, `@@version_comment`, …
 - `SHOW DATABASES / SHOW TABLES / SHOW COLUMNS / SHOW CREATE TABLE`
 - `information_schema.tables / columns / statistics`
-- `mysql.user`（内部认证元数据）
+- `mysql.user` (internal authentication metadata)
 
 ```sql
 SHOW DATABASES;
@@ -65,31 +65,34 @@ SHOW CREATE TABLE users;
 SELECT TABLE_NAME, TABLE_ROWS FROM information_schema.tables WHERE TABLE_SCHEMA = 'app';
 ```
 
-## MySQL 特有语法
+## MySQL-specific syntax
 
-| 语法 | 说明 | 示例 |
+| Syntax | Description | Example |
 |---|---|---|
-| `AUTO_INCREMENT` | 自增主键（从 1 开始，步长 1） | `id INT PRIMARY KEY AUTO_INCREMENT` |
-| `ON DUPLICATE KEY UPDATE` | 冲突时更新 | `INSERT ... ON DUPLICATE KEY UPDATE cnt = cnt + 1` |
-| `INSERT IGNORE` | 忽略冲突 | `INSERT IGNORE INTO t VALUES (...)` |
-| `REPLACE INTO` | 冲突时删除再插入 | `REPLACE INTO t VALUES (...)` |
-| `LIMIT off, n` | MySQL 分页语法 | `SELECT ... LIMIT 20, 40` |
-| 反引号标识符 | `` `column` `` | `` SELECT `name` FROM `users` `` |
-| 多语句批处理 | 分号分隔的批量语句 | `CREATE TABLE ...; INSERT ...; SELECT ...` |
-| `IFNULL` / `GROUP_CONCAT` | MySQL 风格函数 | `SELECT GROUP_CONCAT(name) FROM users` |
+| `AUTO_INCREMENT` | Auto-increment primary key (starts at 1, step 1) | `id INT PRIMARY KEY AUTO_INCREMENT` |
+| `ON DUPLICATE KEY UPDATE` | Update on conflict | `INSERT ... ON DUPLICATE KEY UPDATE cnt = cnt + 1` |
+| `INSERT IGNORE` | Ignore conflicts | `INSERT IGNORE INTO t VALUES (...)` |
+| `REPLACE INTO` | Delete then insert on conflict | `REPLACE INTO t VALUES (...)` |
+| `LIMIT off, n` | MySQL pagination syntax | `SELECT ... LIMIT 20, 40` |
+| Backtick identifiers | `` `column` `` | `` SELECT `name` FROM `users` `` |
+| Multi-statement batching | Semicolon-separated batch statements | `CREATE TABLE ...; INSERT ...; SELECT ...` |
+| `IFNULL` / `GROUP_CONCAT` | MySQL-style functions | `SELECT GROUP_CONCAT(name) FROM users` |
 
-## JSON 列与参数绑定
+## JSON columns and parameter binding
 
-- **写入必须是合法 JSON 文本。** 使用 `mysql2` 的 `query(sql, values)` / `execute(sql, values)` 绑定参数时，驱动的参数转义会把 JS 对象转成字符串 `'[object Object]'`（服务端随后按非法 JSON 回 `1292`）。请先 `JSON.stringify(obj)` 再作为参数传入，或直接写 JSON 字符串字面量；例如 `conn.query('INSERT INTO t (js) VALUES (?)', [JSON.stringify({ name: 'A', n: 3 })])`。
-- **读回口径。** 服务端按 `JSON` 列类型下发 JSON 文本，`mysql2` 默认将其解析为 JS 对象（MySQL 8 标准行为）；需要原始文本可在连接配置里传 `jsonStrings: true`。因此写入口径是「JSON 文本字符串」，读回是「JS 对象」，与服务端直连 API（`executeSQL(..., [{ name: 'A' }])` 会序列化为 JSON 入库）保持一致，不再因驱动转义差异误报 `1292`。
+- **Writes must be valid JSON text.** When binding parameters with `mysql2`'s `query(sql, values)` / `execute(sql, values)`, the driver's parameter escaping turns JS objects into the string `'[object Object]'` (the server then replies `1292` for invalid JSON). Call `JSON.stringify(obj)` first before passing it as a parameter, or write a JSON string literal directly; for example, `conn.query('INSERT INTO t (js) VALUES (?)', [JSON.stringify({ name: 'A', n: 3 })])`.
+- **Read-back semantics.** The server returns JSON text with the `JSON` column type, and `mysql2` parses it into a JS object by default (standard MySQL 8 behavior); if you need the raw text, pass `jsonStrings: true` in the connection config. So the write side is a "JSON text string" and the read-back is a "JS object", which is consistent with the server's direct API (`executeSQL(..., [{ name: 'A' }])` is serialized to JSON before storing); differences in driver escaping no longer cause false `1292` reports.
 
 ## FAQ
 
-**Q: MySQL 客户端在握手前会等待约 200ms？**
-A: `jsql serve` 默认走多协议嗅探：对连接后不主动发字节的 MySQL 客户端，需等 `sniffTimeout`（默认 200ms）后才按 `idleProtocol` 路由并发送 greeting，可用 `--mysql-only` 或 `createMysqlServer` 切到单协议模式以立即响应；也可通过 `idleProtocol` / `sniffTimeout` 调整默认行为。
+**Q: Do MySQL clients wait about 200ms before the handshake?**
 
-**Q: Sequelize/TypeORM 查询 `information_schema` 返回空？**
-A: 表必须先存在才会返回真实元数据。用 `SHOW TABLES` 确认表状态。
+A: `jsql serve` uses multi-protocol sniffing by default: for MySQL clients that do not proactively send bytes after connecting, it has to wait for `sniffTimeout` (default 200ms) before routing per `idleProtocol` and sending the greeting. Use `--mysql-only` or `createMysqlServer` to switch to single-protocol mode for an immediate response; the default behavior can also be tuned via `idleProtocol` / `sniffTimeout`.
 
-**Q: 支持存储过程吗？**
-A: 不支持。`CREATE PROCEDURE` / 触发器会被拒绝并返回明确错误（安全策略）。视图（VIEW）已支持。
+**Q: Do Sequelize/TypeORM queries against `information_schema` return empty?**
+
+A: Tables must exist first before real metadata is returned. Use `SHOW TABLES` to confirm table state.
+
+**Q: Are stored procedures supported?**
+
+A: No. `CREATE PROCEDURE` and triggers are rejected with a clear error (security policy). Views (VIEW) are supported.

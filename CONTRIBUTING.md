@@ -113,4 +113,4 @@ Two npm channels are maintained in parallel — never let either go stale:
 
 By contributing, you agree that your contributions are licensed under the [Apache License 2.0](LICENSE).
 
-Questions are welcome in [GitHub Issues](https://github.com/vexify-org/JSQL-neo/issues). 中文贡献者也可以直接用中文提 issue 或 PR。
+Questions are welcome in [GitHub Issues](https://github.com/vexify-org/JSQL-neo/issues). Chinese-speaking contributors are also welcome to open issues or PRs in Chinese.

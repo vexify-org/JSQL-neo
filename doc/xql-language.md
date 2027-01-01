@@ -1,65 +1,65 @@
-# XQL 语言参考
+# XQL Language Reference
 
-> 对应版本 **v6.11.6**。
+> Applies to version **v6.11.7**.
 
-XQL（eXtend Query Language）是随 JSQL-neo 仓库 vendored 的进程内查询小工具（`lib/xql`），用来直接查询内存中的「对象数组」。它不是 JSQL-neo 自带 SQL 引擎的方言，语法与语义也不与其兼容；没有持久化、事务、网络协议或写操作。
+XQL (eXtend Query Language) is a small in-process query tool vendored with the JSQL-neo repository (`lib/xql`), used to query in-memory "arrays of objects" directly. It is not a dialect of the SQL engine that ships with JSQL-neo, and its syntax and semantics are not compatible with it; it has no persistence, transactions, network protocol, or write operations.
 
-## 入口 API
+## Entry API
 
 ```js
 const { xql, Collection } = require('jsql-neo/lib/xql');
 ```
 
-| 调用形式 | 说明 |
+| Call form | Description |
 | --- | --- |
-| `xql(sql)` | 按 `FROM` 的集合名从全局注册表取数据 |
-| `xql(sql, tables)` | `tables` 为 `{ 集合名: 行数组 }` |
-| `xql(sql, rows)` | `rows` 数组直接作为数据源，集合名仅作占位 |
-| `xql(sql, collection)` | 传入 `Collection` 实例 |
-| `xql(sql, scope?, opts?)` | 第三参数支持 `{ copy: true }` |
+| `xql(sql)` | Fetch data from the global registry by the collection name in `FROM` |
+| `xql(sql, tables)` | `tables` is `{ collectionName: rowsArray }` |
+| `xql(sql, rows)` | The `rows` array is used directly as the data source; the collection name is just a placeholder |
+| `xql(sql, collection)` | Pass a `Collection` instance |
+| `xql(sql, scope?, opts?)` | The third argument supports `{ copy: true }` |
 
 ```js
 const rows = [{ name: 'alice', age: 30 }, { name: 'bob', age: 20 }];
 xql('SELECT name FROM users WHERE age > 20', { users: rows });
-xql('SELECT name FROM users WHERE age > 20', rows);      // 直接给数组
-xql('FROM users', { users: rows }, { copy: true });      // 结果逐行浅拷贝
-xql('FROM users', { users: rows, copy: true });          // copy 也可写在第二参数
+xql('SELECT name FROM users WHERE age > 20', rows);      // pass the array directly
+xql('FROM users', { users: rows }, { copy: true });      // shallow-copy each result row
+xql('FROM users', { users: rows, copy: true });          // copy can also go in the second argument
 ```
 
-`opts.copy` 只对**无投影**的结果（`SELECT *` 或只有 `FROM`）生效，此时默认返回内部行引用，`copy: true` 时对每行做一次 `{ ...row }` 浅拷贝。有投影时每次都会生成新对象。
+`opts.copy` only takes effect for results **without a projection** (`SELECT *` or only `FROM`); in that case internal row references are returned by default, and `copy: true` makes a `{ ...row }` shallow copy of each row. With a projection, a new object is generated every time.
 
-`Collection` 与全局辅助方法：
+`Collection` and global helper methods:
 
-| 成员 | 说明 |
+| Member | Description |
 | --- | --- |
-| `new Collection(name, rows)` | 创建集合，`rows` 非数组时按空数组处理 |
-| `.query(sql, opts?)` | 以自身为数据源；`FROM` 的集合名必须等于 `name`，否则抛错 |
-| `.index(field, type?)` | 建索引；`type` 为 `'hash'` 或 `'range'`，缺省按首行字段类型猜（数字用 range，其余 hash） |
-| `.indexFields()` / `.dropIndexes()` / `.reindex()` | 查看、删除、重建索引 |
-| `.insert(...docs)` / `.clear()` / `.size` | 追加行、清空、行数 |
+| `new Collection(name, rows)` | Create a collection; if `rows` is not an array it is treated as an empty array |
+| `.query(sql, opts?)` | Uses itself as the data source; the collection name in `FROM` must equal `name`, otherwise it throws |
+| `.index(field, type?)` | Create an index; `type` is `'hash'` or `'range'`, and when omitted it guesses from the first row's field type (numbers use range, everything else hash) |
+| `.indexFields()` / `.dropIndexes()` / `.reindex()` | Inspect, delete, and rebuild indexes |
+| `.insert(...docs)` / `.clear()` / `.size` | Append rows, clear, row count |
 
-`xql.load(name, rows)`、`xql.collection(name)`、`xql.index(nameOrColl, field, type)` 分别用于全局注册、获取与建索引。另有 `xql.parse`、`xql.compile`、`xql.clearCache()`、`xql.cacheSize()`、`xql.fromJSQL(db, table, opts)`（只读适配器）与 `xql.version`（内部版本号 `0.3.1`）。
+`xql.load(name, rows)`, `xql.collection(name)`, and `xql.index(nameOrColl, field, type)` are used for global registration, lookup, and index creation respectively. There are also `xql.parse`, `xql.compile`, `xql.clearCache()`, `xql.cacheSize()`, `xql.fromJSQL(db, table, opts)` (a read-only adapter), and `xql.version` (internal version number `0.3.1`).
 
-编译缓存按查询文本缓存（上限 500 条，满后整体清空）；缓存键同时包含是否使用索引、索引 `Map` 的身份和 `copy` 标志，因此同名集合重新加载或重建索引不会误用旧的编译闭包。
+The compile cache is keyed by query text (limit 500 entries, cleared entirely when full); the cache key also includes whether an index is used, the identity of the index `Map`, and the `copy` flag, so reloading a same-named collection or rebuilding an index will not mistakenly reuse a stale compiled closure.
 
-## 词法
+## Lexical structure
 
-| 类别 | 规则 |
+| Category | Rule |
 | --- | --- |
-| 标识符 | 首字符 `[A-Za-z_$@]`，后续 `[A-Za-z0-9_$@]`；大小写敏感，字段按下标精确读取 |
-| 引用标识符 | 反引号：`` `order` ``，可容纳关键字或特殊字符 |
-| 关键字 | 大小写不敏感（`select` 等价 `SELECT`） |
-| 字符串 | 单引号或双引号；支持 `\n \t \r \0` 转义，其余 `\x` 视为字符 `x` |
-| 数字 | 十进制、小数、前导小数点、科学计数法（`1e3`）；支持前置负号 |
-| 其他字面量 | `NULL`、`TRUE`、`FALSE` |
-| 注释 | `--` 或 `//` 到行尾；不支持块注释 |
-| 路径/下标 | `a.b.c` 访问嵌套字段，`a[0]` 访问数组元素 |
+| Identifier | First character `[A-Za-z_$@]`, subsequent `[A-Za-z0-9_$@]`; case-sensitive, fields are read by exact property lookup |
+| Quoted identifier | Backticks: `` `order` ``, can contain keywords or special characters |
+| Keyword | Case-insensitive (`select` is equivalent to `SELECT`) |
+| String | Single or double quotes; supports `\n \t \r \0` escapes, any other `\x` is treated as the character `x` |
+| Number | Decimal, fractional, leading decimal point, scientific notation (`1e3`); a leading minus sign is supported |
+| Other literals | `NULL`, `TRUE`, `FALSE` |
+| Comments | `--` or `//` to end of line; block comments are not supported |
+| Path/subscript | `a.b.c` accesses nested fields, `a[0]` accesses array elements |
 
-注意：双引号是**字符串**而不是标识符（`SELECT "name"` 返回常量 `"name"`）；`?`、`:name`、`;` 都不是合法字符，会直接报词法错误。
+Note: double quotes denote a **string**, not an identifier (`SELECT "name"` returns the constant `"name"`); `?`, `:name`, and `;` are not valid characters and directly raise a lexical error.
 
-## 语句结构
+## Statement structure
 
-支持两种写法，解析为同一棵 AST：
+Two forms are supported, and they parse into the same AST:
 
 ```sql
 SELECT name, age FROM users WHERE age > 18 ORDER BY name LIMIT 10
@@ -67,114 +67,114 @@ SELECT name, age FROM users WHERE age > 18 ORDER BY name LIMIT 10
 FROM users |> WHERE age > 18 |> SELECT name |> ORDER BY name |> LIMIT 10
 ```
 
-管道式中首个 `WHERE` 可省略 `|>`，后续每段必须以 `|>` 开头。重复的 `WHERE` 会用 `AND` 串联；`SELECT`、`ORDER BY`、`LIMIT` 各只能出现一次（重复会抛错）。
+In pipe form, `|>` may be omitted for the first `WHERE`, but every subsequent stage must start with `|>`. Repeated `WHERE` clauses are chained with `AND`; `SELECT`, `ORDER BY`, and `LIMIT` may each appear only once (duplicates throw).
 
-| 子句 | 行为 |
+| Clause | Behavior |
 | --- | --- |
-| `SELECT expr [AS alias], ...` | 别名可写 `AS ident`，也可省略 `AS` 直接跟标识符；`SELECT *` 返回整行 |
-| `FROM 集合名` | 只允许一个数据源，不支持表别名 |
-| `WHERE 表达式` | 见下节布尔规则 |
-| `ORDER BY expr [ASC|DESC], ...` | 多排序键，默认 `ASC`；按表达式排序，不解析 SELECT 别名 |
-| `LIMIT n` | 只接受数字字面量 |
-| `OFFSET n` / `SKIP n` | 只接受数字字面量；可单独使用 |
+| `SELECT expr [AS alias], ...` | An alias can be written as `AS ident`, or `AS` can be omitted and an identifier follows directly; `SELECT *` returns the whole row |
+| `FROM collection` | Only one data source is allowed; table aliases are not supported |
+| `WHERE expression` | See the boolean rules in the next section |
+| `ORDER BY expr [ASC|DESC], ...` | Multiple sort keys, default `ASC`; sorts by expression and does not resolve SELECT aliases |
+| `LIMIT n` | Accepts only a numeric literal |
+| `OFFSET n` / `SKIP n` | Accepts only a numeric literal; can be used on its own |
 
-管道各段的执行顺序是固定的：**WHERE → ORDER BY → SELECT → LIMIT/OFFSET**，与书写顺序无关。例如 `FROM t |> LIMIT 1 |> WHERE v = 7` 仍会先过滤再截断。
+The execution order of the pipe stages is fixed: **WHERE → ORDER BY → SELECT → LIMIT/OFFSET**, regardless of the order in which they are written. For example, `FROM t |> LIMIT 1 |> WHERE v = 7` still filters before truncating.
 
-经典写法的子句顺序也是固定的：`SELECT → FROM → WHERE → ORDER BY → LIMIT → OFFSET/SKIP`；把 `SKIP` 写在 `LIMIT` 之前会因「多余内容」报错。
+The clause order of the classic form is also fixed: `SELECT → FROM → WHERE → ORDER BY → LIMIT → OFFSET/SKIP`; putting `SKIP` before `LIMIT` raises an error for "extra content".
 
-`SELECT *` 不能与其它列或聚合混用：一旦出现 `*`，其余投影项会被静默忽略，直接返回原始行。
+`SELECT *` cannot be mixed with other columns or aggregates: once `*` appears, the remaining projection items are silently ignored and the raw row is returned directly.
 
-## 表达式与运算符
+## Expressions and operators
 
-优先级从低到高：`OR` < `AND` < `NOT` < 比较 < `+ -` < `* / %` < 一元负号 < 路径/下标。可用括号显式分组。
+Precedence from low to high: `OR` < `AND` < `NOT` < comparison < `+ -` < `* / %` < unary minus < path/subscript. Parentheses can be used for explicit grouping.
 
-| 运算符 | 说明 |
+| Operator | Description |
 | --- | --- |
-| `=`, `==` | 严格相等 `===`，不做类型转换；任一操作数为 `null`/`undefined` → `NULL` |
-| `!=`, `<>` | 严格不等 `!==`；`null` → `NULL` |
-| `<`, `>`, `<=`, `>=` | JS 关系比较；存在 `null` → `NULL` |
-| `AND`, `OR` | 逻辑与/或，结果转为布尔 |
-| `NOT` | 三值逻辑：`true→false`、`false→true`、`NULL→NULL`（WHERE 中当假） |
-| `+ - * / %` | 算术；任一操作数为 `null` → `NULL`；除数为 0 时 `/`、`%` 返回 `NULL` |
-| `IN (v1, v2, ...)` | 严格相等匹配；左侧为 `null` → `NULL` |
-| `NOT IN (...)` | `IN` 的取反；列表含 `NULL` 时结果为 `UNKNOWN`（当假） |
-| `BETWEEN a AND b` | 闭区间；任一操作数为 `null` → `NULL` |
-| `LIKE 'pat'` | 大小写不敏感的正则匹配，`%` 任意串、`_` 单字符；值非字符串 → `NULL` |
-| `IS NULL` / `IS NOT NULL` | 同时判断 `null` 与 `undefined`（缺失字段） |
-| `-expr` | 一元负号；`null` → `NULL` |
+| `=`, `==` | Strict equality `===`, no type conversion; if either operand is `null`/`undefined` → `NULL` |
+| `!=`, `<>` | Strict inequality `!==`; `null` → `NULL` |
+| `<`, `>`, `<=`, `>=` | JS relational comparison; presence of `null` → `NULL` |
+| `AND`, `OR` | Logical and/or, result converted to boolean |
+| `NOT` | Three-valued logic: `true→false`, `false→true`, `NULL→NULL` (treated as false in WHERE) |
+| `+ - * / %` | Arithmetic; either operand `null` → `NULL`; when the divisor is 0, `/` and `%` return `NULL` |
+| `IN (v1, v2, ...)` | Strict equality matching; left side `null` → `NULL` |
+| `NOT IN (...)` | Negation of `IN`; if the list contains `NULL` the result is `UNKNOWN` (treated as false) |
+| `BETWEEN a AND b` | Closed interval; either operand `null` → `NULL` |
+| `LIKE 'pat'` | Case-insensitive regex matching, `%` matches any sequence, `_` matches a single character; non-string value → `NULL` |
+| `IS NULL` / `IS NOT NULL` | Checks both `null` and `undefined` (missing fields) |
+| `-expr` | Unary minus; `null` → `NULL` |
 
-类型与布尔规则：
+Type and boolean rules:
 
-- 相等类比较是严格比较，`1 = '1'` 为假；关系比较在混合类型时沿用 JS 的隐式转换。
-- `WHERE` 只把**布尔 `true`** 视为通过；数字 `1` 等真值不会通过。
-- `LIKE` 只有 `%`、`_` 是通配符，其余正则元字符会被转义；模式也可以是表达式。
-- 没有 `IS TRUE`、`IS DISTINCT FROM`，也没有 `||` 字符串拼接（请用 `CONCAT`）。
+- Equality comparisons are strict, so `1 = '1'` is false; relational comparisons with mixed types follow JS implicit conversion.
+- `WHERE` only treats **boolean `true`** as passing; truthy values such as the number `1` do not pass.
+- For `LIKE`, only `%` and `_` are wildcards, and all other regex metacharacters are escaped; the pattern can also be an expression.
+- There is no `IS TRUE`, no `IS DISTINCT FROM`, and no `||` string concatenation (use `CONCAT`).
 
-## 内置函数
+## Built-in functions
 
-函数名大小写不敏感，未知名会抛错。除 `COALESCE` 外，任一实参为 `null` 时结果为 `NULL`。
+Function names are case-insensitive, and unknown names throw. Except for `COALESCE`, the result is `NULL` if any argument is `null`.
 
-| 函数 | 说明 |
+| Function | Description |
 | --- | --- |
-| `UPPER(x)` / `LOWER(x)` | 转大写 / 小写 |
-| `LENGTH(x)` | 字符串长度 |
-| `TRIM(x)` | 去除首尾空白 |
-| `ABS(x)` / `FLOOR(x)` / `CEIL(x)` / `SQRT(x)` | 数学函数 |
-| `ROUND(x[, digits])` | 四舍五入，`digits` 缺省为 0 |
-| `COALESCE(a, b, ...)` | 返回第一个非 `null` 值，全部为 `null` 时返回 `null` |
-| `CONCAT(a, b, ...)` | 依次字符串化并拼接 |
-| `SUBSTR(s, start[, len])` | 从 1 开始计数；`SUBSTRING` 为同义名 |
+| `UPPER(x)` / `LOWER(x)` | Convert to uppercase / lowercase |
+| `LENGTH(x)` | String length |
+| `TRIM(x)` | Strip leading and trailing whitespace |
+| `ABS(x)` / `FLOOR(x)` / `CEIL(x)` / `SQRT(x)` | Math functions |
+| `ROUND(x[, digits])` | Rounding; `digits` defaults to 0 |
+| `COALESCE(a, b, ...)` | Return the first non-`null` value, or `null` if all are `null` |
+| `CONCAT(a, b, ...)` | Stringify and concatenate in order |
+| `SUBSTR(s, start[, len])` | 1-based indexing; `SUBSTRING` is an alias |
 
-## 聚合
+## Aggregates
 
-支持 `COUNT`、`SUM`、`AVG`、`MIN`、`MAX`，但**只能出现在 SELECT 投影中**，在 `WHERE` 等其它位置会抛错。
+`COUNT`, `SUM`, `AVG`, `MIN`, and `MAX` are supported, but **only in the SELECT projection**; using them anywhere else, such as in `WHERE`, throws.
 
 ```js
 xql('SELECT COUNT(*) AS c, SUM(age) AS total, AVG(age) AS avg FROM t', { t });
 ```
 
-| 聚合 | 行为 |
+| Aggregate | Behavior |
 | --- | --- |
-| `COUNT(*)` | 统计行数，空集合为 `0` |
-| `COUNT(expr)` | 统计非 `null` 值 |
-| `SUM(expr)` | 忽略 `null`；无有效值时为 `null` |
-| `AVG(expr)` | 忽略 `null`；无有效值时为 `null` |
-| `MIN(expr)` / `MAX(expr)` | 忽略 `null`；无有效值时为 `null` |
+| `COUNT(*)` | Count rows; `0` for an empty collection |
+| `COUNT(expr)` | Count non-`null` values |
+| `SUM(expr)` | Ignores `null`; `null` when there are no valid values |
+| `AVG(expr)` | Ignores `null`; `null` when there are no valid values |
+| `MIN(expr)` / `MAX(expr)` | Ignores `null`; `null` when there are no valid values |
 
-没有 `GROUP BY`，聚合始终作用于 `WHERE` 过滤后的**整个结果集**。若投影全部是聚合，返回单行；一旦混入普通列（如 `SELECT name, COUNT(*)`），不会分组，而是为每一行输出一条记录，其中聚合值是该结果集上的全局值——这与标准 SQL 不同。
+There is no `GROUP BY`; aggregates always apply to the **entire result set** after `WHERE` filtering. If the projection consists entirely of aggregates, a single row is returned; once ordinary columns are mixed in (such as `SELECT name, COUNT(*)`), there is no grouping — instead one record is output for each row, with the aggregate value being the global value over that result set — which differs from standard SQL.
 
-## 索引与缓存
+## Indexes and caching
 
-索引只负责缩小候选行，最终判定仍由完整谓词执行，因此有无索引的结果一致，输出也保持原始行序。只有 `字段 比较符 字面量` 形式的顶层 `AND` 合取项可能命中索引；哈希索引适用于等值，范围索引适用于等值与范围比较，候选过多时会退回全表扫描。`Collection` 在 `insert` 或行数变化后会自动重建索引，直接原地修改字段值后需手动调用 `reindex()`。
+Indexes only narrow down candidate rows; the final decision is still made by evaluating the full predicate, so results are the same with or without an index, and the output preserves the original row order. Only top-level `AND` conjuncts of the form `field operator literal` can hit an index; hash indexes are suited to equality, range indexes to equality and range comparisons, and when there are too many candidates it falls back to a full table scan. `Collection` rebuilds indexes automatically after `insert` or a change in row count; after modifying field values in place directly you need to call `reindex()` manually.
 
-## 错误行为
+## Error behavior
 
-| 场景 | 结果 |
+| Scenario | Result |
 | --- | --- |
-| 首参数不是字符串 | 抛错 |
-| 查询为空或只有空白 | 抛错 |
-| 字符串 / 反引号未闭合 | 抛错，带位置 |
-| 非法数字（如 `1.2.3`） | 抛错，带位置 |
-| 无法识别的字符（`;`、`?`、`:` 等） | 抛错，带位置 |
-| 语法错误、语句后有多余内容 | 抛错，带位置与当前 token |
-| 管道中重复 `SELECT` / `ORDER BY` / `LIMIT` | 抛错 |
-| 未知函数 | 编译期抛错 |
-| 聚合出现在非 SELECT 投影 | 抛错 |
-| 集合未加载，或 scope 中没有该集合 | 抛错 |
-| `Collection.query` 的 `FROM` 与集合名不符 | 抛错 |
+| First argument is not a string | Throws |
+| Query is empty or whitespace only | Throws |
+| Unterminated string / backtick | Throws, with position |
+| Invalid number (such as `1.2.3`) | Throws, with position |
+| Unrecognized character (`;`, `?`, `:`, etc.) | Throws, with position |
+| Syntax error, trailing content after the statement | Throws, with position and the current token |
+| Duplicate `SELECT` / `ORDER BY` / `LIMIT` in a pipe | Throws |
+| Unknown function | Throws at compile time |
+| Aggregate outside the SELECT projection | Throws |
+| Collection not loaded, or not present in the scope | Throws |
+| `Collection.query` whose `FROM` does not match the collection name | Throws |
 
-未知字段**不会**报错：路径求值为 `undefined`，在 `WHERE` 中视为假，在投影中产生值为 `undefined` 的键。由于不支持参数占位符，也不存在「重复参数」这类错误。
+Unknown fields do **not** raise an error: path evaluation yields `undefined`, which is treated as false in `WHERE` and produces a key with value `undefined` in the projection. Since parameter placeholders are not supported, errors such as "duplicate parameters" do not exist either.
 
-## 与 SQL 的差异 / 限制
+## Differences from SQL / limitations
 
-| 不支持 | 说明 |
+| Not supported | Description |
 | --- | --- |
-| `GROUP BY` / `HAVING` | 词法层虽有对应关键字，但解析器不接受 |
-| `DISTINCT` | 同上，`SELECT DISTINCT` 会报解析错误 |
-| `JOIN` / 子查询 / `UNION` | 均不支持，`FROM` 只能是单个集合 |
-| 写操作与 DDL | `INSERT`、`UPDATE`、`DELETE`、`CREATE` 等都不支持 |
-| 参数占位符 | 不支持 `?` 或 `:name` |
-| 多语句 / 分号 | 不支持，末尾分号即报错 |
-| 其它 SQL 构造 | `CASE`、`CAST`、`EXISTS`、窗口函数、`FROM` 别名等均未实现 |
+| `GROUP BY` / `HAVING` | Although the lexer has corresponding keywords, the parser does not accept them |
+| `DISTINCT` | Same as above; `SELECT DISTINCT` raises a parse error |
+| `JOIN` / subqueries / `UNION` | None are supported; `FROM` can only be a single collection |
+| Write operations and DDL | `INSERT`, `UPDATE`, `DELETE`, `CREATE`, etc. are all unsupported |
+| Parameter placeholders | `?` and `:name` are not supported |
+| Multiple statements / semicolons | Not supported; even a trailing semicolon errors |
+| Other SQL constructs | `CASE`, `CAST`, `EXISTS`, window functions, `FROM` aliases, etc. are not implemented |
 
-其它语义差异：双引号是字符串而非标识符；标识符大小写敏感；`LIKE` 默认大小写不敏感；`ORDER BY` 中 `NULL` 升序排在最前、降序排在最后，数字/布尔按数值比较，其余值按字符串比较；聚合与普通列混用不会分组；管道阶段按固定顺序执行；`LIMIT`/`OFFSET` 接受负数时不报错，会沿用 `Array#slice` 的行为。
+Other semantic differences: double quotes are strings rather than identifiers; identifiers are case-sensitive; `LIKE` is case-insensitive by default; in `ORDER BY`, `NULL` sorts first in ascending order and last in descending order, numbers/booleans compare numerically, and other values compare as strings; mixing aggregates with ordinary columns does not group; pipe stages execute in a fixed order; `LIMIT`/`OFFSET` do not error on negative numbers and follow `Array#slice` behavior.

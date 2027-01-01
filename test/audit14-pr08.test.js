@@ -113,8 +113,8 @@ function request(port, method, p, body) {
     const doc = fs.readFileSync(path.join(ROOT, 'doc', 'api-reference.md'), 'utf8');
     const restoreLine = doc.split('\n').find(l => l.includes('restore('));
     assert(restoreLine, '应存在 restore 小节');
-    assert(!/要先\s*`createTable`|只把行灌入\*\*已存在\*\*/.test(restoreLine),
-      '文档不应再要求预先 createTable: ' + restoreLine);
+    assert(/created automatically/i.test(restoreLine) && !/must (?:first )?call\s*`createTable`|only loads rows into \*\*existing\*\*/i.test(restoreLine),
+      '文档应说明 restore 自动建表、不要求预先 createTable: ' + restoreLine);
 
     // 实现口径核对：空目标库直接 restore，表被自动创建并灌回行
     const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'jsql-restore-pr08-'));

@@ -16,7 +16,7 @@ async function t(name, fn) {
   const text = fs.readFileSync(path.join(__dirname, '..', 'doc', 'mysql.md'), 'utf8');
 
   await t('#505 FAQ 不再把 jsql serve 列进立即响应模式', async () => {
-    assert.ok(!/单协议模式（`createMysqlServer` \/ `jsql serve`）会立即响应/.test(text));
+    assert.ok(!/single-protocol mode\s*\(`createMysqlServer`\s*\/\s*`jsql serve`\)\s*responds immediately/i.test(text));
   });
 
   await t('#505 说明 jsql serve 默认多协议嗅探需等 sniffTimeout', async () => {
