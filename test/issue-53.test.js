@@ -68,10 +68,12 @@ try {
   ok('#53 同一行重复删除第二次返回 false', noop.remove(3, 30) === true && noop.remove(3, 30) === false);
   ok('#53 重复删除后剩余行不变', JSON.stringify(noop.search(3)) === JSON.stringify([31]), noop.search(3));
 
-  // unique 索引：重复插入被忽略，删除仍应返回 true
+  // unique 索引：重复插入抛唯一约束冲突（audit20 S12-13），删除仍应返回 true
   const uni = new BTree(64, true);
   uni.insert(5, 1);
-  uni.insert(5, 2);   // unique：忽略
+  let dupErr = null;
+  try { uni.insert(5, 2); } catch (e) { dupErr = e; }
+  ok('#53 unique：重复插入抛 ER_DUP_ENTRY', dupErr && (dupErr.code === 'ER_DUP_ENTRY' || dupErr.code === 1062), dupErr && dupErr.code);
   ok('#53 unique：重复插入不增加 size', uni.size === 1, uni.size);
   ok('#53 unique：删除返回 true 且 size 归零', uni.remove(5, 1) === true && uni.size === 0, uni.size);
 } catch (e) {

@@ -55,7 +55,8 @@ function request(port, method, p, body) {
     ok('#364 非法 JSON 回 400', bad.status === 400, bad);
 
     const sqlErr = await request(port, 'POST', '/api/query', JSON.stringify({ db: 'app', sql: 'SELECT * FROM no_such' }));
-    ok('#363 SQL 失败回 500', sqlErr.status === 500, sqlErr);
+    // A20-S9-02：引擎 SQL 错误（未知表/列/约束/语法）属于客户端请求错误，回 4xx，不再压成 500。
+    ok('#363 SQL 失败回 4xx（未知表 404）', sqlErr.status === 404, sqlErr);
 
     const noDb = await request(port, 'GET', '/api/tables');
     ok('#366 缺 db 参数回 400', noDb.status === 400, noDb);

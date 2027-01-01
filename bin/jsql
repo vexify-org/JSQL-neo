@@ -12,6 +12,23 @@ if (['new-year', 'new_year', 'newyear'].includes(String(process.argv[2] || '').t
   console.log(require('../lib/newyear').banner(!!process.stdout.isTTY));
   process.exit(0);
 }
+
+// A20-S8-12：`version` 的 --help / --json 在 yaggs 命令分发前被全局拦截，
+// 这里提前识别并响应，避免两个旗标被静默忽略、只打印版本号。
+if (String(process.argv[2] || '').toLowerCase() === 'version') {
+  const extra = process.argv.slice(3);
+  if (extra.includes('--json')) {
+    const _pkg = require('../package.json');
+    console.log(JSON.stringify({ name: _pkg.name, version: _pkg.version }));
+    process.exit(0);
+  }
+  if (extra.includes('--help') || extra.includes('-h')) {
+    console.log('Usage: jsql version [--json]');
+    console.log('  Print the installed jsql-neo version.');
+    console.log('  --json   Output the version as a JSON object.');
+    process.exit(0);
+  }
+}
 // @vexify-org/yaggs 是可选依赖：缺失时（离线安装/私有源不可达/lockfile 漂移）
 // 用内置 shim 兜底，保证 --help/--version 及核心命令仍能启动（#24）。
 let yaggs;
@@ -76,6 +93,22 @@ function parseListenPort(raw, flag) {
     throw new Error(`--${flag} 取值非法：'${display}' 不是 0–65535 之间的整数端口。请传一个空闲的 TCP 端口号（传 0 表示由系统临时分配）。`);
   }
   return n;
+}
+
+function flagPresent(flag) {
+  return RAW_ARGV.includes(`--${flag}`) || RAW_ARGV.some((a) => a.startsWith(`--${flag}=`));
+}
+
+// A20-S8-02/03：字符串选项缺值时，回退解析器 / yaggs 可能把旗标置成布尔 true，
+// 或留下 undefined。这里统一判定：旗标出现在原始命令行但取值不是字符串即视为缺值报错；
+// 旗标未出现时返回 undefined（走各命令默认值）。
+function stringOption(argv, flag) {
+  const v = argv[flag];
+  if (typeof v === 'string') return v;
+  if (flagPresent(flag)) {
+    throw new Error(`--${flag} 缺少取值（用法：--${flag} <value>）。`);
+  }
+  return undefined;
 }
 
 // audit14 pr07：扫描原始入参里的旗标，未在本命令声明集合内的选项直接拒绝（退出码 1），
@@ -306,14 +339,17 @@ const cli = (yaggs || require('./yaggs-fallback').buildYaggsFallback(_pkg))({
     };
 
     try {
+      rejectUnknownFlags(['address', 'a', 'json', 'help', 'h']);
       switch (action) {
         case 'add': {
           if (!argv.address) return fail(new Error("'mod add' requires --address <path>"));
           const ext = path.extname(argv.address).toLowerCase();
+          // A20-S8-13：安全警告只在模块实际被接受后再输出；加载失败 / 重复注册等
+          // 路径上不应先吐警告，避免与真正的错误混在 stderr。
+          const entry = manager.add(argv.address);
           if (ext === '.js' || ext === '.cjs' || ext === '.mjs') {
             console.warn("Warning: JS modules run in a restricted vm sandbox (no require/process/Buffer). Set JSQL_ALLOW_UNSAFE_MODULES=1 only for trusted code. Use .json files for data-only plugins.");
           }
-          const entry = manager.add(argv.address);
           out(useJson ? entry : `Module '${entry.name}' added (${entry.path}). Use 'jsql mod enable ${entry.name}' to enable.`);
           break;
         }
@@ -358,6 +394,7 @@ const cli = (yaggs || require('./yaggs-fallback').buildYaggsFallback(_pkg))({
     const outFile = argv._[1];
     const fail = (e) => { console.error(`Error: ${e.message}`); process.exitCode = 1; };
     try {
+      rejectUnknownFlags(['db', 'json', 'help', 'h']);
       if (!table || !outFile) throw new Error('Usage: jsql export <table> <file.json|csv> [--db <path>]');
       // 显式传入的 --db 路径不存在时，要报「库文件未找到」并带路径，
       // 不能落到导出层的 "Table does not exist"，把用户引向查表而不是查 --db。
@@ -388,6 +425,7 @@ const cli = (yaggs || require('./yaggs-fallback').buildYaggsFallback(_pkg))({
     const file = argv._[0];
     const fail = (e) => { console.error(`Error: ${e.message}`); process.exitCode = 1; };
     try {
+      rejectUnknownFlags(['db', 'table', 'strict', 'overwrite', 'json', 'help', 'h']);
       if (!file) throw new Error('Usage: jsql import <file.sql|.json|.csv> [--db <path>] [--table <name>]');
       let fileStat = null;
       try { fileStat = fs.statSync(file); }
@@ -424,7 +462,16 @@ const cli = (yaggs || require('./yaggs-fallback').buildYaggsFallback(_pkg))({
           file.replace(/\.csv$/i, '.schema.json')
         ];
         const schemaFile = schemaCandidates.find(f => fs.existsSync(f)) || null;
-        const schema = schemaFile ? JSON.parse(fs.readFileSync(schemaFile, 'utf8')) : null;
+        let schema = null;
+        if (schemaFile) {
+          // A20-S8-06：schema 文件 JSON 损坏时带上文件路径与期望格式上下文，
+          // 不把裸 JSON.parse 位置错误透给用户。
+          try {
+            schema = JSON.parse(fs.readFileSync(schemaFile, 'utf8'));
+          } catch (e) {
+            throw new Error(`Cannot parse CSV schema file '${schemaFile}': ${e.message} (expect a JSON column-definition object, e.g. {"id":"integer primary key","name":"string"})`);
+          }
+        }
         result = await migrate.importFromCSV(db, argv.table, fs.readFileSync(file, 'utf8'), {
           schema,
           overwrite: !!argv.overwrite,
@@ -439,13 +486,18 @@ const cli = (yaggs || require('./yaggs-fallback').buildYaggsFallback(_pkg))({
         if (typeof db.close === 'function') await db.close();
       }
       const errs = result.errors && result.errors.length;
+      // A20-S8-04：行级失败 / 结构告警收进 result.warnings，此前 CLI 从不读取、
+      // 不展示也不影响退出码，整批 0 行会被当成静默成功。这里把 warnings 计数
+      // 纳入输出与 JSON，并在有告警时以非 0 退出（与 JSON 导入的错误口径对齐）。
+      const warns = result.warnings && result.warnings.length;
       if (argv.json) {
-        console.log(JSON.stringify({ ok: !errs, ...result }));
+        console.log(JSON.stringify({ ok: !errs && !warns, ...result }));
       } else {
-        console.log(`Imported: ${result.created ? result.created.length + ' table(s), ' : ''}${result.inserted || 0} row(s)` + (errs ? `, ${errs} error(s)` : ''));
+        console.log(`Imported: ${result.created ? result.created.length + ' table(s), ' : ''}${result.inserted || 0} row(s)` +
+          (errs ? `, ${errs} error(s)` : '') + (warns ? `, ${warns} warning(s)` : ''));
       }
       // 部分语句失败时必须以非 0 退出，否则脚本/CI 会把「有错误」当成导入成功。
-      if (errs) process.exitCode = 1;
+      if (errs || warns) process.exitCode = 1;
     } catch (e) { fail(e); }
   })
   .command('serve', 'Run the multi-protocol server (MySQL / PostgreSQL / MongoDB / Redis on one port)', (sub) => {
@@ -457,14 +509,16 @@ const cli = (yaggs || require('./yaggs-fallback').buildYaggsFallback(_pkg))({
     sub.option('mysql-only', { type: 'boolean', description: 'Serve the MySQL wire protocol only' });
   }, async (argv) => {
     let port;
+    let host;
     try {
       rejectUnknownFlags(['port', 'p', 'host', 'data-dir', 'd', 'no-auth', 'log', 'mysql-only', 'help', 'h', 'json']);
       port = parseListenPort(argv.port, 'port');
+      host = stringOption(argv, 'host');
     }
     catch (e) { console.error('Error: ' + e.message); process.exit(1); return; }
     const options = {
       port: port != null ? port : 3306,
-      host: argv.host || '127.0.0.1',
+      host: host || '127.0.0.1',
       dataDir: argv['data-dir'],
       noAuth: argv['no-auth'] === true,
     };
@@ -490,7 +544,9 @@ const cli = (yaggs || require('./yaggs-fallback').buildYaggsFallback(_pkg))({
       const srv = createMysqlServer(options);
       // 监听成功后再打印启动行：打印即代表端口可连，避免客户端看到日志却 ECONNREFUSED。
       srv.listen(() => {
-        console.log(`jsql-neo MySQL server on ${options.host}:${options.port}${options.dataDir ? ' (data: ' + options.dataDir + ')' : ' (in-memory)'}`);
+        const actual = srv.address;
+        const actualPort = actual && typeof actual.port === 'number' ? actual.port : options.port;
+        console.log(`jsql-neo MySQL server on ${options.host}:${actualPort}${options.dataDir ? ' (data: ' + options.dataDir + ')' : ' (in-memory)'}`);
         serveAuthHint();
       });
       // #489：常驻分支同样要优雅关闭，与多协议 serve 路径一致。
@@ -501,7 +557,9 @@ const cli = (yaggs || require('./yaggs-fallback').buildYaggsFallback(_pkg))({
       const { createMultiServer } = require('../lib/multiserver');
       const srv = createMultiServer(options);
       srv.listen(() => {
-        console.log(`jsql-neo multi-protocol server on ${options.host}:${options.port}${options.dataDir ? ' (data: ' + options.dataDir + ')' : ' (in-memory)'}`);
+        const actual = srv.address;
+        const actualPort = actual && typeof actual.port === 'number' ? actual.port : options.port;
+        console.log(`jsql-neo multi-protocol server on ${options.host}:${actualPort}${options.dataDir ? ' (data: ' + options.dataDir + ')' : ' (in-memory)'}`);
         console.log('  MySQL / PostgreSQL / MongoDB / Redis — one port, shared data');
         serveAuthHint();
       });
@@ -574,6 +632,7 @@ const cli = (yaggs || require('./yaggs-fallback').buildYaggsFallback(_pkg))({
     sub.option('data-dir', { alias: ['d'], type: 'string', description: 'Data directory (default :memory:)' });
     sub.option('json', { type: 'boolean', description: 'Output as JSON' });
   }, async (argv) => {
+    rejectUnknownFlags(['n', 'rows', 'iterations', 'data-dir', 'd', 'json', 'help', 'h']);
     // #188：回退解析器不做类型强转，数值选项在这里归一。
     // 显式传 0 是合法行数（空库基准），不能用 `|| 10000` 把 0 当缺省值回退。
     // audit11 E/01：--rows 控制插入行数、--iterations 控制查询轮数；
@@ -618,26 +677,42 @@ const cli = (yaggs || require('./yaggs-fallback').buildYaggsFallback(_pkg))({
     sub.option('data-dir', { alias: ['d'], type: 'string', description: 'Directory containing *.json databases (default .)' });
     sub.option('auth-token', { type: 'string', description: 'Require this Bearer token for /api/*' });
     sub.option('readonly', { type: 'boolean', description: 'Never write back to disk' });
+    sub.option('no-auth', { type: 'boolean', description: 'Allow anonymous access (local development only)' });
+    sub.option('allow-origin', { type: 'string', description: 'CORS Allow-Origin echoed on every response' });
+    sub.option('max-body', { type: 'number', description: 'Request body size limit in bytes (default 2 MB)' });
   }, async (argv) => {
     let listenPort;
-    try { listenPort = parseListenPort(argv.port, 'port'); }
+    let host;
+    let authToken;
+    try {
+      rejectUnknownFlags(['port', 'p', 'host', 'data-dir', 'd', 'auth-token', 'readonly', 'help', 'h']);
+      listenPort = parseListenPort(argv.port, 'port');
+      host = stringOption(argv, 'host');
+      authToken = argv['auth-token'];
+      if (flagPresent('auth-token') && typeof authToken !== 'string') {
+        throw new Error("--auth-token 缺少取值（用法：--auth-token <token>）。");
+      }
+    }
     catch (e) { console.error('Error: ' + e.message); process.exit(1); return; }
     const { WebUI } = require('../lib/web_ui');
     const ui = new WebUI({
       port: listenPort != null ? listenPort : 8080,
-      host: argv.host,
+      host,
       dataDir: argv['data-dir'] || '.',
-      authToken: argv['auth-token'],
+      authToken,
       readonly: argv.readonly === true,
+      noAuth: argv['no-auth'] === true,
+      allowOrigin: argv['allow-origin'] || null,
+      maxBody: Number.isFinite(argv['max-body']) ? argv['max-body'] : undefined,
     });
     try {
       const port = await ui.start();
-      const host = argv.host || ui.host;
-      console.log(`JSQL-NEO web UI on http://${host}:${port} (data: ${ui.dataDir})${ui.authToken ? ' [auth]' : ''}`);
+      const bannerHost = host || ui.host;
+      console.log(`JSQL-NEO web UI on http://${bannerHost}:${port} (data: ${ui.dataDir})${ui.authToken ? ' [auth]' : ''}`);
       // #T1 冷启动：未配 token 且只监听回环地址时，浏览器同源页面可直接查询；
       // 日志里讲清楚这一点，避免新手打开页面看到空白侧栏却不知需要 token。
       if (!ui.authToken && !ui.noAuth) {
-        const loopback = ['127.0.0.1', 'localhost', '::1'].includes(String(host).toLowerCase());
+        const loopback = ['127.0.0.1', 'localhost', '::1'].includes(String(bannerHost).toLowerCase());
         if (loopback) {
           console.log('  未配置 --auth-token：当前仅监听回环地址，浏览器同源页面可直接查询。');
           console.log('  对外暴露请加 --auth-token <token>，API 将要求 Bearer 认证。');
@@ -657,13 +732,20 @@ const cli = (yaggs || require('./yaggs-fallback').buildYaggsFallback(_pkg))({
     sub.option('db', { type: 'string', description: 'Database name (default: default)' });
     sub.option('dialect', { alias: ['t'], type: 'string', description: 'SQL dialect: mysql|pg (default: mysql)' });
   }, (argv) => {
-    const { createTUI } = require('../lib/tui');
-    const tui = createTUI({
-      dataDir: argv['data-dir'],
-      db: argv.db || 'default',
-      dialect: argv.dialect || 'mysql',
-    });
-    tui.run().catch((e) => { console.error(`Error: ${e.message}`); process.exit(1); });
+    try {
+      rejectUnknownFlags(['data-dir', 'd', 'db', 'dialect', 't', 'help', 'h']);
+      const dialect = argv.dialect || 'mysql';
+      if (!['mysql', 'pg'].includes(dialect)) {
+        throw new Error(`--dialect 取值非法：'${dialect}'，仅支持 mysql|pg。`);
+      }
+      const { createTUI } = require('../lib/tui');
+      const tui = createTUI({
+        dataDir: argv['data-dir'],
+        db: argv.db || 'default',
+        dialect,
+      });
+      tui.run().catch((e) => { console.error(`Error: ${e.message}`); process.exit(1); });
+    } catch (e) { console.error(`Error: ${e.message}`); process.exit(1); }
   })
   .command('redis', 'Run the Redis-compatible server', (sub) => {
     sub.option('port', { alias: ['p'], type: 'number', description: 'Listen port (default 6379)' });
@@ -673,17 +755,19 @@ const cli = (yaggs || require('./yaggs-fallback').buildYaggsFallback(_pkg))({
     sub.option('log', { type: 'boolean', description: 'Log commands to stdout' });
   }, (argv) => {
     let listenPort;
+    let host;
     try {
       // audit17 U6-04：与 serve 统一口径，未在本命令声明的旗标（如 --no-auth）直接拒绝；
       // 此前全局 allowedLong 因 serve 声明了 no-auth 而放行，redis 静默忽略。
       rejectUnknownFlags(['port', 'p', 'host', 'data-dir', 'd', 'auth', 'log', 'help', 'h']);
       listenPort = parseListenPort(argv.port, 'port');
+      host = stringOption(argv, 'host');
     }
     catch (e) { console.error('Error: ' + e.message); process.exit(1); return; }
     const { createRedisServer } = require('../lib/redis_server');
     const srv = createRedisServer({
       port: listenPort != null ? listenPort : 6379,
-      host: argv.host || '127.0.0.1',
+      host: host || '127.0.0.1',
       dataDir: argv['data-dir'],
       password: argv.auth || null,
       onQuery: argv.log ? (cmd, args) => console.log('[redis]', [cmd, ...(args || [])].join(' ')) : null,
@@ -694,7 +778,9 @@ const cli = (yaggs || require('./yaggs-fallback').buildYaggsFallback(_pkg))({
     });
     // 监听成功后再打印启动行（与 serve 一致）：打印即代表端口可连，消除启动竞态。
     srv.listen(() => {
-      console.log(`jsql-neo Redis server on ${argv.host || '127.0.0.1'}:${listenPort != null ? listenPort : 6379}${argv['data-dir'] ? ' (data: ' + argv['data-dir'] + ')' : ''}`);
+      const actual = srv.address;
+      const actualPort = actual && typeof actual.port === 'number' ? actual.port : (listenPort != null ? listenPort : 6379);
+      console.log(`jsql-neo Redis server on ${host || '127.0.0.1'}:${actualPort}${argv['data-dir'] ? ' (data: ' + argv['data-dir'] + ')' : ''}`);
     });
     // #489：优雅关闭 Redis 服务端（含快照落盘）。
     const shutdown = () => { srv.stop(); process.exit(0); };
@@ -707,6 +793,7 @@ const cli = (yaggs || require('./yaggs-fallback').buildYaggsFallback(_pkg))({
     sub.option('category', { type: 'string', description: 'Filter by category' });
     sub.option('limit', { type: 'number', description: 'Max results per page' });
   }, async (argv) => {
+    rejectUnknownFlags(['json', 'category', 'limit', 'help', 'h']);
     const pluginMgr = require('../src/cli/plugin');
     const action = argv._[0];
     const arg = argv._[1];
@@ -815,8 +902,12 @@ const cli = (yaggs || require('./yaggs-fallback').buildYaggsFallback(_pkg))({
       return;
     }
     if (action === 'status') {
-      // 0 = 当前 .node 与包版本匹配；1 = 错配 / 未记录（可直接当 CI 门禁）
-      process.exitCode = pi.nativeStatus();
+      // A20-S8-08：status --json 此前忽略 --json，仍输出人读纯文本；与 verify --json 同口径。
+      if (argv.json) {
+        console.log(JSON.stringify(pi.statusNative(), null, 2));
+      } else {
+        process.exitCode = pi.nativeStatus();
+      }
       return;
     }
     if (action === 'refresh') {
@@ -845,21 +936,33 @@ const cli = (yaggs || require('./yaggs-fallback').buildYaggsFallback(_pkg))({
       process.exitCode = 1;
     };
     const options = {};
-    if (argv.config) options.config = argv.config;
-    if (argv.port != null) options.port = argv.port;
-    if (argv.host != null) options.host = argv.host;
-    if (argv['data-dir'] != null) options.dataDir = argv['data-dir'];
-    if (argv['no-auth'] === true) options.noAuth = true;
-    const authSpecs = [];
-    for (let i = 0; i < RAW_ARGV.length; i++) {
-      const a = RAW_ARGV[i];
-      if (a === '--auth' || a === '-a') {
-        if (RAW_ARGV[i + 1]) authSpecs.push(RAW_ARGV[++i]);
-      } else if (a.startsWith('--auth=')) {
-        authSpecs.push(a.slice(7));
+    try {
+      rejectUnknownFlags(['port', 'p', 'host', 'data-dir', 'd', 'auth', 'a', 'config', 'no-auth', 'help', 'h']);
+      // A20-S8-01：后台服务拉起监听前同样走端口/主机校验，垃圾端口不再被当成合法后台进程。
+      const port = parseListenPort(argv.port, 'port');
+      const host = stringOption(argv, 'host');
+      // A20-S8-07：--config 指向缺失/不可读文件必须报错，不能静默回落默认配置。
+      if (argv.config !== undefined) {
+        if (typeof argv.config !== 'string' || !fs.existsSync(argv.config)) {
+          throw new Error(`config file not found: ${argv.config} (check --config path)`);
+        }
+        options.config = argv.config;
       }
-    }
-    if (authSpecs.length > 0) options.auth = authSpecs;
+      if (port != null) options.port = port;
+      if (host) options.host = host;
+      if (argv['data-dir'] != null) options.dataDir = argv['data-dir'];
+      if (argv['no-auth'] === true) options.noAuth = true;
+      const authSpecs = [];
+      for (let i = 0; i < RAW_ARGV.length; i++) {
+        const a = RAW_ARGV[i];
+        if (a === '--auth' || a === '-a') {
+          if (RAW_ARGV[i + 1]) authSpecs.push(RAW_ARGV[++i]);
+        } else if (a.startsWith('--auth=')) {
+          authSpecs.push(a.slice(7));
+        }
+      }
+      if (authSpecs.length > 0) options.auth = authSpecs;
+    } catch (e) { fail(e); return; }
 
     try {
       switch (action) {

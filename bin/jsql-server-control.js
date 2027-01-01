@@ -107,6 +107,18 @@ function parseAuthSpecs(list) {
   return auth;
 }
 
+// A20-S8-05：把子进程日志里的裸 listen errno 翻译成面向用户的可读提示，
+// 与 serve/ui/redis 前台路径的 formatListenError 口径一致。
+function friendlyListenError(message, port) {
+  if (/EADDRINUSE/.test(message)) {
+    return `--port 端口 ${port} 已被占用（EADDRINUSE）。请换一个空闲端口，或传 --port 0 让系统分配临时端口。`;
+  }
+  if (/EACCES/.test(message)) {
+    return `--port 端口 ${port} 无监听权限（EACCES）。请换一个大于 1024 的空闲端口。`;
+  }
+  return message;
+}
+
 async function start(opts = {}) {
   ensureStateDir();
   const existing = readPidInfo();
@@ -114,6 +126,10 @@ async function start(opts = {}) {
     return `jsql server is already running (pid ${existing.pid}).`;
   }
 
+  // A20-S8-07：--config 指向缺失/不可读文件必须报错，不能静默回落默认配置。
+  if (opts.config !== undefined && !fs.existsSync(opts.config)) {
+    throw new Error(`config file not found: ${opts.config} (check --config path)`);
+  }
   const configPath = opts.config || CONF_FILE;
   let cfg = { port: 3306, host: '127.0.0.1' };
   if (fs.existsSync(configPath)) {
@@ -177,7 +193,7 @@ async function start(opts = {}) {
     let hint = '';
     try {
       const lines = fs.readFileSync(LOG_FILE, 'utf8').trim().split(/\r?\n/).filter(Boolean);
-      if (lines.length) hint = ': ' + lines[lines.length - 1];
+      if (lines.length) hint = ': ' + friendlyListenError(lines[lines.length - 1], cfg.port);
     } catch (_) {}
     throw new Error(`server failed to start${hint} (see ${LOG_FILE})`);
   }
@@ -247,8 +263,12 @@ async function status(opts = {}) {
   let cfg = {};
   try { cfg = JSON.parse(fs.readFileSync(CONF_FILE, 'utf8')); }
   catch (e) { console.warn(`[jsql] Warning: cannot parse config ${CONF_FILE}: ${e.message}; using defaults.`); }
-  const port = (opts.port != null ? opts.port : cfg.port) || 3306;
+  const rawPort = (opts.port != null ? opts.port : cfg.port);
+  const port = Number(rawPort);
   const host = (opts.host != null ? opts.host : cfg.host) || '127.0.0.1';
+  if (!Number.isInteger(port) || port < 0 || port > 65535) {
+    return `jsql server config invalid: port '${rawPort}' is not a valid 0–65535 integer.`;
+  }
   const up = await isPortOpen(port, host);
   const lines = [
     `jsql server is running (pid ${pid}).`,
