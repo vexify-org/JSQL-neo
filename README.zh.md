@@ -45,6 +45,19 @@ MySQL / PostgreSQL / MongoDB / Redis 客户端通过同一个端口连接到同�
 
 ---
 
+## 什么时候不要用 jsql-neo
+
+JSQL-NEO 是单进程的嵌入式引擎，而且很年轻。它适合本地应用、测试、CLI 和原型，但并非万能。
+以下情况请改用别的方案：
+
+- **需要复制、故障切换或多节点水平扩展** —— 没有内置复制；请用 PostgreSQL 或 MySQL。
+- **依赖 SQLite 扩展生态或文件格式**（FTS5、R-Tree、虚拟表、打开已有 `.db` 文件）—— 请用 SQLite。
+- **单库体量极大，或有很多并发写入者** —— 引擎是单进程、内存优先的；请用服务器型数据库。
+- **需要经过多年生产检验的存储引擎** —— JSQL-NEO 还年轻；不可丢失的数据请放在 SQLite 或 PostgreSQL。
+- **需要面向海量分析数据的 OLAP 引擎** —— 请用 DuckDB。
+
+---
+
 ## 演示
 
 ![JSQL-NEO terminal demo](doc/demo.gif)
@@ -134,6 +147,28 @@ await executeSQL(db, "INSERT INTO users (name) VALUES ('Alice')");
 const { rows } = await executeSQL(db, "SELECT * FROM users");
 console.log(rows); // [[1, 'Alice']]
 db.stop();
+```
+
+### 交给你的 AI 助手
+
+把下面这段提示词粘贴给你的 AI 编程助手 —— 它包含了让 agent 试用这个包并如实汇报所需的全部信息：
+
+```text
+你正在帮我使用 jsql-neo 这个 npm 包。请一步一步来，并在每一步汇报发生了什么。
+
+1. 阅读仓库的 README.md、doc/api-reference.md，需要 SQL 细节时再读 doc/sql-reference.md。
+2. 安装这个包：npm install jsql-neo
+3. 写一个小的 Node.js 脚本，使用文档里给出的 API：
+   const { Database, executeSQL } = require('jsql-neo');
+   const db = new Database(':memory:');
+   await executeSQL(db, "CREATE TABLE users (id INT PRIMARY KEY AUTO_INCREMENT, name TEXT)");
+   await executeSQL(db, "INSERT INTO users (name) VALUES ('Alice')");
+   await executeSQL(db, "INSERT INTO users (name) VALUES ('Bob')");
+   const { rows } = await executeSQL(db, "SELECT * FROM users");
+   console.log(rows);
+   db.stop();
+4. 运行脚本，汇报实际输出、你安装到的 jsql-neo 版本，以及遇到的任何报错和你的绕过办法。
+5. 不要编造 API —— 如果 README 或 doc/ 里没有写，就直说没有，不要猜。
 ```
 
 ### 线协议服务器
@@ -409,6 +444,23 @@ db.xqlIndex('users', 'score', 'range');
 
 `jsql native status|refresh|verify` **完全在本地完成**——它读取 `native/.installed.json`
 并对磁盘上的插件计算哈希。`verify --json` 适合用作 CI 门禁。详见 [doc/cli.md](doc/cli.md)。
+
+## 仓库结构
+
+| 路径 | 说明 |
+|---|---|
+| `lib/` | 核心 JS 引擎：`Database`、`executeSQL`、查询规划、索引、WAL、列式视图、插件 |
+| `bin/` | `jsql` CLI 入口（`jsql`、`jsql serve`、TUI、Web UI 启动器） |
+| `src/` | CLI 源码（参数解析、命令） |
+| `wasm/` | 预构建 WASM 包与浏览器入口（`wasm/browser.mjs`） |
+| `nativesrc/` | Rust 工作区：核心引擎、N-API 原生插件、WASM 绑定 |
+| `test/` | Node 测试套件（`npm test`） |
+| `doc/` | 文档：API 参考、SQL 参考、架构、线协议 |
+| `examples/` | 可运行示例：浏览器、ORM、playground |
+| `bench/` | 基准测试 |
+| `scripts/` | 构建、发布与维护脚本 |
+
+---
 
 ## 📖 文档
 
