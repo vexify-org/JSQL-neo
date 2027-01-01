@@ -31,8 +31,9 @@ const path = require('path');
 const net = require('net');
 const assert = require('assert');
 
-const DRIVER_NODE_MODULES = '/home/user/Doubao/chats/38455305058274562/audit10/drivers/node_modules';
-if (!module.paths.includes(DRIVER_NODE_MODULES)) module.paths.push(DRIVER_NODE_MODULES);
+// 驱动目录可由 AUDIT_DRIVER_NODE_MODULES 指定，默认走 NODE_PATH / 常规解析，不硬编码本机路径
+const DRIVER_NODE_MODULES = process.env.AUDIT_DRIVER_NODE_MODULES;
+if (DRIVER_NODE_MODULES && !module.paths.includes(DRIVER_NODE_MODULES)) module.paths.push(DRIVER_NODE_MODULES);
 
 const { createPgServer, decodeBinaryParam } = require(path.join(__dirname, '..', 'lib', 'pg_server.js'));
 

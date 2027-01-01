@@ -187,7 +187,7 @@ async function makeBase(dir) {
     // ---------- 兼容性：旧版本（6.8.27 / 6.9.1）写出的夹具必须仍可读、逐值一致 ----------
     console.log('--- compat: legacy 6.8.27 / 6.9.1 fixtures still open with identical values ---');
     {
-        const SRC = process.env.JSQL_AUDIT10_FIXTURES || '/home/user/Doubao/chats/38455305058274562/audit10/S6/repo/scratch/t1';
+        const SRC = process.env.JSQL_AUDIT10_FIXTURES || '';
         if (!fs.existsSync(SRC)) {
             console.log('--- skip: legacy 6.8.27 / 6.9.1 fixture dir not available (' + SRC + ') ---');
             console.log(`\n${pass} passed, ${fail} failed`);

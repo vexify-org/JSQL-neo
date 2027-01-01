@@ -1,18 +1,16 @@
 /* audit20 切片 S4（A20-S4-01..16）回归测试
  *
- * 运行：NODE_PATH=/home/user/Doubao/chats/38455305058274562/audit10/drivers/node_modules \
- *       node test/audit20-s4.test.js
+ * 运行：NODE_PATH=<含 mysql2 的 node_modules> node test/audit20-s4.test.js
  *
- * 使用真实 mysql2 驱动（NODE_PATH 指向 audit10 drivers）。测试名带缺陷 ID。
+ * 使用真实 mysql2 驱动；驱动不在 NODE_PATH 时整组 skip（与 audit17-pr1 一致）。测试名带缺陷 ID。
  */
-process.env.NODE_PATH = '/home/user/Doubao/chats/38455305058274562/audit10/drivers/node_modules';
-require('module').Module._initPaths();
-
 const path = require('path');
 const ROOT = path.join(__dirname, '..');
-const mysql = require('mysql2/promise');
 const { createMysqlServer } = require(path.join(ROOT, 'lib', 'mysql_server.js'));
 const compat = require(path.join(ROOT, 'lib', 'mysql_compat.js'));
+
+let mysql = null;
+try { mysql = require('mysql2/promise'); } catch (_) { mysql = null; }
 
 let passed = 0, failed = 0;
 function ok(name, cond, extra) {
@@ -31,6 +29,11 @@ async function connect(srv) {
 }
 
 (async () => {
+  if (!mysql) {
+    console.log('[skip] mysql2 驱动不在 NODE_PATH，跳过 audit20-s4');
+    process.exit(0);
+  }
+
   // S4-01 SHOW PROCESSLIST 回连接清单（含 Id/User/Host/db/Command/Time/State/Info）
   {
     const srv = await startServer();

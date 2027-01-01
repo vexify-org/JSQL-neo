@@ -24,7 +24,7 @@ const ROOT = path.join(__dirname, '..');
 const { createRedisServer } = require(path.join(ROOT, 'lib', 'redis_server.js'));
 
 let Redis = null;
-try { Redis = require('/home/user/Doubao/chats/38455305058274562/audit10/drivers/node_modules/ioredis'); } catch (_) { Redis = null; }
+try { Redis = require('ioredis'); } catch (_) { Redis = null; }
 
 let passed = 0, failed = 0;
 async function t(name, fn) {

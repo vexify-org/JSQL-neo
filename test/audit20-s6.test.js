@@ -1,7 +1,7 @@
 /* audit20 S6 回归测试：Mongo 线协议 + Mongo API/驱动 14 条缺陷（A20-S6-01..14）
  *
- * 运行：NODE_PATH=/home/user/Doubao/chats/38455305058274562/audit10/drivers/node_modules node test/audit20-s6.test.js
- * 驱动不在 NODE_PATH 时回退审计工作区共享驱动目录；直连 _dispatch 用例不依赖驱动。
+ * 运行：NODE_PATH=<含 mongodb 的 node_modules> node test/audit20-s6.test.js
+ * 驱动不在 NODE_PATH 时可经环境变量 AUDIT_DRIVER_NODE_MODULES 指定驱动目录；直连 _dispatch 用例不依赖驱动。
  */
 const assert = require('assert');
 const net = require('net');
@@ -17,8 +17,8 @@ let mongodb = null;
 try {
   mongodb = require('mongodb');
 } catch (e) {
-  const fallback = '/home/user/Doubao/chats/38455305058274562/audit10/drivers/node_modules';
-  if (fs.existsSync(fallback)) module.paths.push(fallback);
+  const fallback = process.env.AUDIT_DRIVER_NODE_MODULES;
+  if (fallback && fs.existsSync(fallback)) module.paths.push(fallback);
   try { mongodb = require('mongodb'); } catch (e2) { mongodb = null; }
 }
 

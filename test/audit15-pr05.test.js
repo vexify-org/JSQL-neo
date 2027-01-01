@@ -8,10 +8,7 @@ const ROOT = path.join(__dirname, '..');
 
 let mongo = null;
 try { mongo = require('mongodb'); }
-catch (e) {
-  try { mongo = require('/home/user/Doubao/chats/38455305058274562/audit10/drivers/node_modules/mongodb'); }
-  catch (e2) { mongo = null; }
-}
+catch (e) { mongo = null; }
 const { Datastore } = require(path.join(ROOT, 'lib', 'nedb_compat'));
 
 let passed = 0, failed = 0;

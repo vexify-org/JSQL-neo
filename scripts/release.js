@@ -53,6 +53,26 @@ function main() {
   // doc/cli.md 的 `jsql version` 样例输出（audit10 #665 会校验它 == package.json）
   if (!cliDoc.includes('jsql version' + '\n' + '# ' + current)) fail('doc/cli.md 里找不到版本样例 jsql version → # ' + current);
 
+  // doc/ 下所有 markdown 文档的版本标注与文档日期也一起同步：
+  // audit17 U2-06 会校验 quick-start 版本 == package.json，漏同步会让 CI 与发版失败。
+  const escRe = s => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+  const docFiles = [];
+  (function walk(dir) {
+    for (const ent of fs.readdirSync(dir, { withFileTypes: true })) {
+      const p = path.join(dir, ent.name);
+      if (ent.isDirectory()) walk(p);
+      else if (ent.name.endsWith('.md')) docFiles.push(path.relative(ROOT, p).split(path.sep).join('/'));
+    }
+  })(path.join(ROOT, 'doc'));
+  const verRe = new RegExp(escRe(current) + '(?!\\d)', 'g');
+  const dateRe = new RegExp('(\\*\\*v?' + escRe(version) + '\\*\\*（)\\d{4}-\\d{2}-\\d{2}(）)', 'g');
+  const docUpdates = [];
+  for (const f of docFiles) {
+    const src = read(f);
+    const out = src.replace(verRe, version).replace(dateRe, '$1' + date + '$2');
+    if (out !== src) docUpdates.push([f, out]);
+  }
+
   const lines = changelog.split(eol);
   const ui = lines.findIndex(l => /^## \[Unreleased\]/.test(l));
   if (ui < 0) fail('CHANGELOG 缺少 [Unreleased] 段');
@@ -79,13 +99,14 @@ function main() {
     '$1' + releaseWord
   );
   write('README.md', newReadme);
-  write('doc/cli.md', cliDoc.replace('jsql version' + '\n' + '# ' + current, 'jsql version' + '\n' + '# ' + version));
+  for (const [f, out] of docUpdates) write(f, out);
 
   const replacement = ['## [Unreleased]', '', '## [' + version + '] — ' + date, '', ...trimmed, ''];
   lines.splice(ui, next - ui, ...replacement);
   write('CHANGELOG.md', lines.join(eol));
 
-  console.log('  ✓ package.json / index.js / README / doc/cli.md  → ' + version);
+  console.log('  ✓ package.json / index.js / README  → ' + version);
+  console.log('  ✓ doc/*.md 版本标注与日期同步：' + docUpdates.length + ' 个文件 → ' + version);
   console.log('  ✓ CHANGELOG：' + trimmed.length + ' 行内容转正为 [' + version + ']');
   console.log('  ✓ [Unreleased] 已重置为空');
   console.log('');
