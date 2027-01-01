@@ -45,6 +45,19 @@ familiar MySQL / PostgreSQL / MongoDB / Redis clients connect to the same engine
 
 ---
 
+## When not to use jsql-neo
+
+JSQL-NEO is a single-process embedded engine, and it is young. It is a good fit for
+local apps, tests, CLIs and prototypes — not for everything. Use something else when:
+
+- **You need replication, failover or multi-node horizontal scaling** — there is no built-in replication; use PostgreSQL or MySQL.
+- **You depend on the SQLite extension ecosystem or file format** (FTS5, R-Tree, virtual tables, opening an existing `.db` file) — use SQLite.
+- **You have very large databases or many concurrent writers** — the engine is single-process and memory-first; use a server database.
+- **You need a storage engine with years of production hardening** — JSQL-NEO is a young project; keep irreplaceable data in SQLite or PostgreSQL.
+- **You want an OLAP engine for huge analytical datasets** — use DuckDB.
+
+---
+
 ## Demo
 
 ![JSQL-NEO terminal demo](doc/demo.gif)
@@ -135,6 +148,29 @@ await executeSQL(db, "INSERT INTO users (name) VALUES ('Alice')");
 const { rows } = await executeSQL(db, "SELECT * FROM users");
 console.log(rows); // [[1, 'Alice']]
 db.stop();
+```
+
+### Use it with your AI agent
+
+Paste this prompt into your AI coding assistant — it gives the agent everything it
+needs to try the package and report back honestly:
+
+```text
+You are helping me use the jsql-neo npm package. Work step by step and report what happened at each step.
+
+1. Read the repository README (README.md), doc/api-reference.md, and doc/sql-reference.md if you need SQL details.
+2. Install the package: npm install jsql-neo
+3. Write a small Node.js script that uses the documented API:
+   const { Database, executeSQL } = require('jsql-neo');
+   const db = new Database(':memory:');
+   await executeSQL(db, "CREATE TABLE users (id INT PRIMARY KEY AUTO_INCREMENT, name TEXT)");
+   await executeSQL(db, "INSERT INTO users (name) VALUES ('Alice')");
+   await executeSQL(db, "INSERT INTO users (name) VALUES ('Bob')");
+   const { rows } = await executeSQL(db, "SELECT * FROM users");
+   console.log(rows);
+   db.stop();
+4. Run the script and report the exact output, the jsql-neo version you installed, and any errors you hit with how you worked around them.
+5. Do not invent APIs — if something is not in the README or doc/, say so instead of guessing.
 ```
 
 ### Wire protocol server
@@ -430,6 +466,23 @@ external access and is unaffected.
 `jsql native status|refresh|verify` is **entirely local** — it reads
 `native/.installed.json` and hashes the on-disk addon. `verify --json` is
 suitable for CI gates. See [doc/cli.md](doc/cli.md).
+
+## Repository layout
+
+| Path | What it is |
+|---|---|
+| `lib/` | Core JS engine: `Database`, `executeSQL`, query planner, indexes, WAL, columnar view, plugins |
+| `bin/` | `jsql` CLI entry points (`jsql`, `jsql serve`, TUI, Web UI launcher) |
+| `src/` | CLI source (argument parsing, commands) |
+| `wasm/` | Prebuilt WASM bundle and browser entry (`wasm/browser.mjs`) |
+| `nativesrc/` | Rust workspace: core engine, N-API native addon, WASM bindings |
+| `test/` | Node test suite (`npm test`) |
+| `doc/` | Documentation: API reference, SQL reference, architecture, wire protocols |
+| `examples/` | Runnable examples: browser, ORMs, playground |
+| `bench/` | Benchmarks |
+| `scripts/` | Build, release and maintenance scripts |
+
+---
 
 ## 📖 Documentation
 
