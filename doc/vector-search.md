@@ -1,6 +1,6 @@
 # Vector Search
 
-> Applies to **v6.11.7**.
+> Applies to **v6.12.0**.
 
 JSQL-NEO 6.12 adds **AI-ready vector search** built into the SQL engine: a first-class `VECTOR(n)`
 column type, distance/similarity functions usable anywhere an expression is allowed (SELECT,

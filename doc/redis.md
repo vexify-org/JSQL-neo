@@ -1,6 +1,6 @@
 # Redis Protocol Support
 
-> Corresponding version **v6.11.7**.
+> Corresponding version **v6.12.0**.
 
 JSQL-NEO has a complete built-in Redis RESP2 protocol compatibility layer, supporting direct connections from mainstream Redis clients; data is shared with the other protocols (MySQL / PostgreSQL / MongoDB) within the same engine instance.
 

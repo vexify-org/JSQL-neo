@@ -1,12 +1,12 @@
 # Quick Start
 
-> Applies to **v6.11.7**.
+> Applies to **v6.12.0**.
 
 ## Installation
 
 ```bash
 npm install jsql-neo
-npx jsql-neo --version   # 6.11.7 (bare version number, identical to `jsql version` output)
+npx jsql-neo --version   # 6.12.0 (bare version number, identical to `jsql version` output)
 ```
 
 ## Three Lines of Code

@@ -1,6 +1,6 @@
 # Why JSQL-NEO
 
-> Applies to **v6.11.7**.
+> Applies to **v6.12.0**.
 
 ## Project Overview
 

@@ -1,6 +1,6 @@
 # Columnar (One-Click Conversion)
 
-> Corresponds to version **v6.11.7**. Columnar storage is an **in-process query acceleration view**, not an on-disk storage format.
+> Corresponds to version **v6.12.0**. Columnar storage is an **in-process query acceleration view**, not an on-disk storage format.
 
 ## One-Click Conversion
 

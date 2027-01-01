@@ -1,6 +1,6 @@
 # Multiprotocol Server
 
-> Corresponding version **v6.11.7**.
+> Corresponding version **v6.12.0**.
 
 > One TCP port serves MySQL / PostgreSQL / MongoDB / Redis clients simultaneously, operating on the same data.
 

@@ -1,6 +1,6 @@
 # Architecture Overview
 
-> Applies to **v6.11.7**.
+> Applies to **v6.12.0**.
 
 This document explains the layers of JSQL-NEO, the responsibilities of each layer and its key files, and the full path of a write / query from entry point to disk. The goal is to let contributors quickly locate "which layer should I change" instead of reading file by file.
 

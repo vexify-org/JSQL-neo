@@ -1,6 +1,6 @@
 # SQL Reference
 
-> Applies to **v6.11.7**.
+> Applies to **v6.12.0**.
 >
 > Safety note: `executeSQL` safety mode (enabled by default) allows only a **single** statement and rejects
 > `DROP TABLE` / `DROP INDEX`, as well as `TRUNCATE` / `DELETE` / `UPDATE`

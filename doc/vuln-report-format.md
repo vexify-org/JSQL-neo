@@ -1,6 +1,6 @@
 # Vulnerability Report Format
 
-> Applies to **v6.11.7**.
+> Applies to **v6.12.0**.
 
 Security reports can be sent in English or Chinese. The mailbox is machine-filtered:
 **only fully matching emails are accepted, everything else is ignored silently.**

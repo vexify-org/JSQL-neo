@@ -1,6 +1,6 @@
 # JSQL-NEO Documentation
 
-> Complete offline documentation site · current version **v6.11.7** (2027-01-01)
+> Complete offline documentation site · current version **v6.12.0** (2027-01-01)
 
 ## 📚 Documentation Navigation
 

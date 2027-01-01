@@ -1,6 +1,6 @@
 # CLI Commands
 
-> Applies to version **v6.11.7**. Commands are shown as `jsql`; for local development you can use `node bin/jsql`.
+> Applies to version **v6.12.0**. Commands are shown as `jsql`; for local development you can use `node bin/jsql`.
 
 ## Quick start
 
@@ -183,7 +183,7 @@ use `db.use('xql')` in code. These commands access the remote registry and give 
 
 ```bash
 jsql version
-# 6.11.7
+# 6.12.0
 ```
 
 ## server — background daemon service (start / stop / status)

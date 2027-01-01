@@ -1,6 +1,6 @@
 # Changelog
 
-> Current version: **6.11.7** (2027-01-01)
+> Current version: **6.12.0** (2027-01-01)
 >
 > This page summarizes **key / notable changes** in reverse version order (security fixes, data corruption fixes, new features, breaking changes).
 > For the complete item-by-item record, see [CHANGELOG.md](../CHANGELOG.md) in the repository root.

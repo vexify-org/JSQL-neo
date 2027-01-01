@@ -1,6 +1,6 @@
 # MongoDB Protocol Support
 
-> Corresponding version **v6.11.7**.
+> Corresponding version **v6.12.0**.
 
 jsql-neo natively supports the MongoDB Wire Protocol, so the official MongoDB clients and drivers can connect directly with no middleware or protocol translation layer.
 

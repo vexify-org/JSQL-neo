@@ -1,6 +1,6 @@
 # PostgreSQL Protocol Support
 
-> Corresponding version **v6.11.7**.
+> Corresponding version **v6.12.0**.
 
 ## Supported clients
 

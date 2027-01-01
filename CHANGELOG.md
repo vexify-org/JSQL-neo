@@ -6,6 +6,8 @@ SemVer applies: versions 0.x/3.x-beta are pre-1.0; from 4.0.0 onward the public 
 
 ## [Unreleased]
 
+## [6.12.0] — 2027-01-01
+
 ### Added
 
 - **Built-in vector search (`VECTOR(n)` + KNN)** — AI-ready vector retrieval in the SQL engine:
@@ -14,7 +16,6 @@ SemVer applies: versions 0.x/3.x-beta are pre-1.0; from 4.0.0 onward the public 
   - KNN queries via `ORDER BY VECTOR_DISTANCE(...) LIMIT k` (alias or expression) and threshold filters via `WHERE VECTOR_DISTANCE(...) < t`.
   - JS API `db.vectorSearch(table, column, query, { k, metric, filter })` on `Database` and both clients (shared `engine_object_api`), returning `[{ row, distance }]` sorted ascending.
   - Docs: new `doc/vector-search.md`, SQL reference section, README / README.zh sections, API reference entry; regression suite `test/vector-search.test.js` (16 cases) wired into `npm test`.
-
 
 ## [6.11.7] — 2027-01-01
 

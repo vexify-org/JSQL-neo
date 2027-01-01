@@ -1,6 +1,6 @@
 # XQL Language Reference
 
-> Applies to version **v6.11.7**.
+> Applies to version **v6.12.0**.
 
 XQL (eXtend Query Language) is a small in-process query tool vendored with the JSQL-neo repository (`lib/xql`), used to query in-memory "arrays of objects" directly. It is not a dialect of the SQL engine that ships with JSQL-neo, and its syntax and semantics are not compatible with it; it has no persistence, transactions, network protocol, or write operations.
 
