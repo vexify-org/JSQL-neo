@@ -299,6 +299,31 @@ db.convertToRow('events');        // back to row storage
 36–70 倍）。仍然落后——不会声称相反。`JOIN` 后再聚合**尚未**优化，会回退到行路径。
 真实数据与限制见：[doc/columnar.md](doc/columnar.md)。
 
+## 向量检索
+
+内置在 SQL 引擎里的向量检索（v6.12）：`VECTOR(n)` 列类型、可用在 `SELECT` / `WHERE` /
+`ORDER BY` 里的距离函数，以及一次调用完成 k 近邻查询的 JS API。
+
+```sql
+CREATE TABLE docs (id INT PRIMARY KEY, title TEXT, embedding VECTOR(3));
+INSERT INTO docs VALUES (1, 'cat', '[1, 0, 0]'), (2, 'dog', '[0, 1, 0]');
+
+SELECT id, title,
+       VECTOR_DISTANCE(embedding, '[1,0,0]', 'cosine') AS dist
+FROM docs ORDER BY dist LIMIT 2;
+```
+
+```js
+await db.insert('docs', { id: 3, title: 'cow', embedding: [0.9, 0.1, 0] });
+const hits = await db.vectorSearch('docs', 'embedding', [1, 0, 0], { k: 2, metric: 'cosine' });
+// => [{ row: {...}, distance: 0 }, ...]
+```
+
+函数：`VECTOR_DISTANCE(a, b[, 'cosine'|'l2'|'inner'])`、`COSINE_SIMILARITY`、`COSINE_DISTANCE`、
+`L2_DISTANCE`、`INNER_PRODUCT`、`VECTOR_NORM`、`VECTOR_DIMS`。写入时做校验（有限数值、维度必须
+匹配），以规范 JSON 数组文本存储，快照 / WAL / 导出导入 / 各线协议都能原样往返。检索为**精确
+扫描**（暴力计算），6.12 暂无 ANN 近似索引。细节与限制见：[doc/vector-search.md](doc/vector-search.md)。
+
 ## ELF 字节码引擎（beta）
 
 `.elf` 文件本身就是容器：一个 `PT_LOAD`（R|X）覆盖整段载荷；加载时对其 `mmap`，
@@ -406,6 +431,7 @@ db.xqlIndex('users', 'score', 'range');
 | [doc/xql-language.md](doc/xql-language.md) | XQL：进程内数组查询语言参考 |
 | [doc/cli.md](doc/cli.md) | CLI：`jsql tui`、`jsql serve`、`jsql ui` |
 | [doc/columnar.md](doc/columnar.md) | 列式视图：使用场景、限制、DuckDB 基准测试 |
+| [doc/vector-search.md](doc/vector-search.md) | 向量检索：`VECTOR(n)` 类型、距离函数、KNN 查询与限制 |
 | [doc/changelog.md](doc/changelog.md) | 发布说明 |
 | [doc/release.md](doc/release.md) | 发布流程：版本号、标签、npm 渠道、回填 |
 | [doc/OPEN-ISSUES-TODO.md](doc/OPEN-ISSUES-TODO.md) | issue 进度与逐条修复日志 |

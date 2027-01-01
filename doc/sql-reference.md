@@ -321,6 +321,21 @@ SELECT d->>'name' FROM t;
 SELECT d->'addr'->>'city' FROM t;
 ```
 
+### Vector
+
+```sql
+SELECT VECTOR_DISTANCE('[1,0,0]', '[0,1,0]', 'cosine');   -- 1
+SELECT VECTOR_DISTANCE('[0,0]', '[3,4]', 'l2');           -- 5
+SELECT VECTOR_DISTANCE('[1,2]', '[3,4]', 'inner');        -- -(1*3+2*4) = -11 (lower = closer)
+SELECT COSINE_SIMILARITY('[1,0]', '[1,1]');               -- 0.7071067811865475
+SELECT L2_DISTANCE('[0,0]', '[3,4]');                     -- 5
+SELECT VECTOR_NORM('[3,4]');                              -- 5
+SELECT VECTOR_DIMS('[1,2,3]');                            -- 3
+```
+
+`VECTOR(n)` columns accept a JSON array string (`'[0.1,0.2,0.3]'`) or a JS array on insert/update;
+dimension and finiteness are validated. See [vector-search.md](vector-search.md).
+
 ### Conditionals and Comparisons
 
 `IN` follows three-valued logic: when the list contains NULL, **the result is true as soon as one element matches**;

@@ -20,6 +20,7 @@
 | [MongoDB](mongodb.md) | BSON, commands, operators, aggregation |
 | [Redis](redis.md) | Data types, commands, TTL, snapshots |
 | [Columnar (one-click conversion)](columnar.md) | Use cases, limitations, real benchmarks against DuckDB |
+| [Vector Search](vector-search.md) | `VECTOR(n)` type, distance functions, KNN queries, limits |
 | [Changelog](changelog.md) | Summary of key version changes |
 | [Issue Fix Progress](OPEN-ISSUES-TODO.md) | Historical issue statistics and per-item fix details |
 | [Release Process](release.md) | Version numbers, tags, npm channels, artifact backfill |
@@ -43,6 +44,7 @@
 | Three engines | Native (N-API) / WASM / Pure JS |
 | Storage modes | Memory / Hybrid / Disk |
 | Crash safety | Single-file mode writes one WAL step per write: every write is appended to the kernel, fsync is coalesced by window, and `save()`/`close()` only perform checkpoints |
+| Vector search | `VECTOR(n)` type, cosine/L2/inner-product distance functions, KNN via SQL or `db.vectorSearch()` |
 | Built-in UI | Zero-dependency web admin interface + HTTP API |
 | TUI | Interactive terminal with Tab completion and CJK alignment |
 | XQL plugin | Built-in `xql`, hash / range indexes + pipeline-style queries |

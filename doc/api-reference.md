@@ -121,6 +121,20 @@ await db.removeById('users', 9);
 
 There is no `findOne` on Database; to get a single row use `(await db.find(table, filter))[0]` or `db.findById`.
 
+Vector search:
+
+```js
+// v6.12: k-nearest-neighbour lookup over VECTOR(n) columns
+const hits = await db.vectorSearch('docs', 'embedding', [1, 0, 0], {
+  k: 5,                          // default 10
+  metric: 'cosine',              // 'cosine' (default) | 'l2' | 'inner' / 'dot'
+  filter: { kind: 'article' },   // optional find() filter
+});
+// → [{ row, distance }, ...] sorted by ascending distance (lower = closer)
+```
+
+See [vector-search.md](vector-search.md) for the `VECTOR(n)` type and distance functions.
+
 ### SQL execution
 
 ```js

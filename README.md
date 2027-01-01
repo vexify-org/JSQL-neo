@@ -112,6 +112,7 @@ JSQL-NEO: MySQL + PostgreSQL + MongoDB + Redis + SQL
 | **Zero-Dep TUI** | `jsql tui` — line editing, history, Tab, CJK tables |
 | **Web UI** | Management console + HTTP API with no frontend framework |
 | **WASM** | Full engine in browser, no server needed |
+| **Vector search** | `VECTOR(n)` column type, cosine/L2/inner-product distances, KNN via `ORDER BY … LIMIT` or `db.vectorSearch()` |
 
 ---
 
@@ -309,6 +310,32 @@ Point queries measure **2.7–6.5x faster than DuckDB**; aggregation is now
 not claimed otherwise. `JOIN`-then-aggregate is **not** optimized yet and falls
 back to the row path. Honest numbers and limits: [doc/columnar.md](doc/columnar.md).
 
+## Vector search
+
+Built into the SQL engine (v6.12): a `VECTOR(n)` column type, distance functions usable in
+`SELECT` / `WHERE` / `ORDER BY`, and a one-call JS API for k-nearest-neighbour lookups.
+
+```sql
+CREATE TABLE docs (id INT PRIMARY KEY, title TEXT, embedding VECTOR(3));
+INSERT INTO docs VALUES (1, 'cat', '[1, 0, 0]'), (2, 'dog', '[0, 1, 0]');
+
+SELECT id, title,
+       VECTOR_DISTANCE(embedding, '[1,0,0]', 'cosine') AS dist
+FROM docs ORDER BY dist LIMIT 2;
+```
+
+```js
+await db.insert('docs', { id: 3, title: 'cow', embedding: [0.9, 0.1, 0] });
+const hits = await db.vectorSearch('docs', 'embedding', [1, 0, 0], { k: 2, metric: 'cosine' });
+// => [{ row: {...}, distance: 0 }, ...]
+```
+
+Functions: `VECTOR_DISTANCE(a, b[, 'cosine'|'l2'|'inner'])`, `COSINE_SIMILARITY`, `COSINE_DISTANCE`,
+`L2_DISTANCE`, `INNER_PRODUCT`, `VECTOR_NORM`, `VECTOR_DIMS`. Values are validated on write
+(finite numbers, dimension must match) and stored as canonical JSON array text so they survive
+snapshots, WAL, export/import and every wire protocol. Search is exact (brute-force scan); there
+is no ANN index yet. Details and limits: [doc/vector-search.md](doc/vector-search.md).
+
 ## ELF bytecode engine (beta)
 
 An `.elf` file is itself the container: a single `PT_LOAD` (R|X) covers the whole payload;
@@ -425,6 +452,7 @@ Detailed docs live in `doc/` — click to read.
 | [doc/xql-language.md](doc/xql-language.md) | XQL: in-process array query language reference |
 | [doc/cli.md](doc/cli.md) | CLI: `jsql tui`, `jsql serve`, `jsql ui` |
 | [doc/columnar.md](doc/columnar.md) | Columnar view: use cases, limits, DuckDB benchmarks |
+| [doc/vector-search.md](doc/vector-search.md) | Vector search: `VECTOR(n)` type, distance functions, KNN queries, limits |
 | [doc/changelog.md](doc/changelog.md) | Release notes |
 | [doc/release.md](doc/release.md) | Release process: versioning, tags, npm channels, backfilling |
 | [doc/OPEN-ISSUES-TODO.md](doc/OPEN-ISSUES-TODO.md) | Issue progress and per-issue fix log |

@@ -6,6 +6,16 @@ SemVer applies: versions 0.x/3.x-beta are pre-1.0; from 4.0.0 onward the public 
 
 ## [Unreleased]
 
+### Added
+
+- **Built-in vector search (`VECTOR(n)` + KNN)** — AI-ready vector retrieval in the SQL engine:
+  - New column type `VECTOR(n)` (dimension required); values accepted as JSON array strings `'[0.1,0.2,0.3]'` or JS arrays/TypedArrays. Writes are validated (finite numbers, exact dimension) and stored as canonical JSON array text, so snapshots/WAL/export-import and all wire protocols carry them unchanged. Errors: `ER_VECTOR_DIMENSION`, `ER_VECTOR_INVALID`, `1292`.
+  - Distance / similarity functions usable in SELECT, WHERE and ORDER BY: `VECTOR_DISTANCE(a, b[, 'cosine'|'l2'|'inner'])` (lower = closer; `inner` = negative inner product), `COSINE_SIMILARITY`, `COSINE_DISTANCE`, `L2_DISTANCE`, `INNER_PRODUCT`, `VECTOR_NORM`, `VECTOR_DIMS`. NULL arguments return NULL; mismatched dimensions raise `ER_VECTOR_DIMENSION`; unknown metric raises `ER_VECTOR_METRIC`.
+  - KNN queries via `ORDER BY VECTOR_DISTANCE(...) LIMIT k` (alias or expression) and threshold filters via `WHERE VECTOR_DISTANCE(...) < t`.
+  - JS API `db.vectorSearch(table, column, query, { k, metric, filter })` on `Database` and both clients (shared `engine_object_api`), returning `[{ row, distance }]` sorted ascending.
+  - Docs: new `doc/vector-search.md`, SQL reference section, README / README.zh sections, API reference entry; regression suite `test/vector-search.test.js` (16 cases) wired into `npm test`.
+
+
 ## [6.11.7] — 2027-01-01
 
 ### Fixed
