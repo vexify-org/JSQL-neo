@@ -1105,7 +1105,9 @@ const cli = (yaggs || require('./yaggs-fallback').buildYaggsFallback(_pkg))({
 
 // audit14 C-02：真实 yaggs 解析器对未注册子命令 / 未知长旗标静默放行、退出码恒 0；
 // 分发前回查命令注册表与各命令 builder 声明的旗标，未匹配则报错并以非 0 退出。
-(function rejectUnknownArgs() {
+// 仅在作为可执行 CLI 直接运行时执行；被 `require('jsql-neo/cli')` 引入时不按宿主
+// argv 触发未知命令拦截 / 命令分发（无副作用库模块口径）。
+if (require.main === module) (function rejectUnknownArgs() {
   const parser = cli.parser;
   if (!parser || !parser.commands) return; // 降级 shim 自身已做未知命令拦截
   const known = new Set(Object.keys(parser.commands));
@@ -1144,7 +1146,9 @@ const cli = (yaggs || require('./yaggs-fallback').buildYaggsFallback(_pkg))({
   }
 })();
 
-cli.run(process.argv.slice(2)).catch(e => {
-  console.error(`Error: ${e.message}`);
-  process.exitCode = 1;
-});
+if (require.main === module) {
+  cli.run(process.argv.slice(2)).catch(e => {
+    console.error(`Error: ${e.message}`);
+    process.exitCode = 1;
+  });
+}
