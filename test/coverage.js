@@ -96,7 +96,7 @@ function tmp(name) {
     const ui = new WebUI({ port: 0, dataDir: path.dirname(dbFile), noAuth: true });
     const port = await ui.start();
     const dbs = await (await fetch(`http://127.0.0.1:${port}/api/databases`)).json();
-    ok('webui list databases', dbs.length === 1 && dbs[0].name === 'db');
+    ok('webui list databases', dbs.databases.length === 1 && dbs.databases[0].name === 'db');
     const tbls = await (await fetch(`http://127.0.0.1:${port}/api/tables?db=db`)).json();
     ok('webui list tables', tbls.tables.length === 1 && tbls.tables[0].name === 'users' && tbls.tables[0].count === 2);
     const q = await (await fetch(`http://127.0.0.1:${port}/api/query`, {

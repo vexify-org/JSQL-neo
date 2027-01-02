@@ -725,8 +725,39 @@ declare namespace JSQLNeo {
   export const definePlugin: (name: string, def?: Record<string, unknown>) => Plugin;
   export const HOOKS: string[];
   export const plugins: Record<string, unknown>;
+  /** HTTP 客户端构造选项（lib/client.js 的 JSQL 类）。 */
+  export interface HttpJSQLOptions {
+    host?: string;
+    port?: number;
+    db?: string;
+    database?: string;
+    dataDir?: string;
+    authToken?: string;
+    token?: string;
+    timeoutMs?: number;
+    idColumn?: string;
+  }
+
+  /** HTTP 客户端（lib/client.js 运行时方法集）：与引擎类 JSQL 分离声明，避免类型漂移。 */
+  export class HttpJSQLClient {
+    constructor(opts?: HttpJSQLOptions);
+    start(): Promise<void>;
+    stop(): Promise<void>;
+    createTable(name: string, schema: Schema): Promise<unknown>;
+    dropTable(name: string): Promise<unknown>;
+    insert(table: string, data: Record<string, unknown> | Record<string, unknown>[]): Promise<unknown>;
+    insertMany(table: string, data: Record<string, unknown>[]): Promise<unknown>;
+    findById(table: string, id: number | string | bigint): Promise<Row | null>;
+    find(table: string, filter?: Record<string, unknown>): Promise<Row[]>;
+    count(table: string, filter?: Record<string, unknown>): Promise<number>;
+    updateById(table: string, id: number | string, data: Record<string, unknown>): Promise<unknown>;
+    removeById(table: string, id: number | string): Promise<unknown>;
+    updateByFilter(table: string, filter: Record<string, unknown>, data: Record<string, unknown>): Promise<unknown>;
+    removeByFilter(table: string, filter: Record<string, unknown>): Promise<unknown>;
+  }
+
   /** HTTP 客户端（直连本机外置 jsql-server 进程）。 */
-  export const HttpJSQL: typeof JSQL;
+  export const HttpJSQL: typeof HttpJSQLClient;
   /** SQL 工具模块（executeSQL / parseSQL / applyParams / escapeValue / escapeId 等）。 */
   export const SQL: Record<string, unknown>;
   export function tokenize(sql: string): unknown;
