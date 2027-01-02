@@ -284,8 +284,8 @@ console.warn = () => {};
       /No transaction in progress.*hint/.test(createError('ER_NO_TRANSACTION', 'hint').message),
       createError('ER_NO_TRANSACTION', 'hint').message);
     ok('错误码保留（1054）', createError('ER_BAD_FIELD_ERROR', 'a', 'b').code === 1054);
-    ok('缺参数时保留剩余占位符',
-      createError('ER_BAD_FIELD_ERROR', 'only').message === "Unknown column 'only' in '%s'");
+    ok('缺参数时占位符回退为 ?（不残留字面 %s）',
+      createError('ER_BAD_FIELD_ERROR', 'only').message === "Unknown column 'only' in '?'");
   }
 
   // ══════════════════════════════════════════════════════════
