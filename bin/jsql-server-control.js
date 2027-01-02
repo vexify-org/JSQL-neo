@@ -133,9 +133,13 @@ async function start(opts = {}) {
   const configPath = opts.config || CONF_FILE;
   let cfg = { port: 3306, host: '127.0.0.1' };
   if (fs.existsSync(configPath)) {
-    // B1: 配置损坏不能静默回退到默认值，否则可能连错端口/地址
+    // B1: 配置损坏不能静默回退到默认值，否则可能连错端口/地址；与直连 bin/jsql-server 口径一致，直接报错退出。
     try { cfg = Object.assign(cfg, JSON.parse(fs.readFileSync(configPath, 'utf8'))); }
-    catch (e) { console.warn(`[jsql] Warning: cannot parse config ${configPath}: ${e.message}; using defaults.`); }
+    catch (e) { throw new Error(`config file ${configPath} 不是有效 JSON: ${e.message}（修复语法后重试，或去掉 --config 走默认配置）`); }
+  }
+  // S8-02：--no-auth（免认证闸门）与 --auth（凭据闸门）互斥，不能同时落盘。
+  if (opts.noAuth && opts.auth) {
+    throw new Error('--no-auth 与 --auth 不能同时指定：免认证与凭据闸门互斥。');
   }
   if (opts.port != null) cfg.port = opts.port;
   if (opts.host != null) cfg.host = opts.host;
@@ -149,6 +153,11 @@ async function start(opts = {}) {
     cfg.noAuth = false;
   }
   if (opts.auth) cfg.auth = parseAuthSpecs(Array.isArray(opts.auth) ? opts.auth : [opts.auth]);
+  // S8-12：落盘前先保留既有配置文本；启动失败时回滚本次写出的 server.json，避免陈旧配置残留。
+  let priorConfig = null;
+  if (fs.existsSync(CONF_FILE)) {
+    try { priorConfig = fs.readFileSync(CONF_FILE, 'utf8'); } catch (_) { priorConfig = null; }
+  }
   fs.writeFileSync(CONF_FILE, JSON.stringify(cfg, null, 2), 'utf8');
 
   const entry = path.join(__dirname, 'jsql-server');
@@ -190,6 +199,11 @@ async function start(opts = {}) {
     if (cur && cur.pid === child.pid) {
       try { fs.unlinkSync(PID_FILE); } catch (_) {}
     }
+    // S8-12：回滚本次启动写出的 server.json：有旧配置则还原，无旧配置则删除，不留陈旧端口/认证口径。
+    try {
+      if (priorConfig !== null) fs.writeFileSync(CONF_FILE, priorConfig, 'utf8');
+      else fs.unlinkSync(CONF_FILE);
+    } catch (_) {}
     let hint = '';
     try {
       const lines = fs.readFileSync(LOG_FILE, 'utf8').trim().split(/\r?\n/).filter(Boolean);
