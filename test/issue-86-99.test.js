@@ -104,6 +104,8 @@ function ok(name, cond, extra) {
     const socket = { write: () => {}, destroy: () => {}, remoteAddress: 'x', on: () => {} };
     const conn = new MysqlConnection(socket, server);
     conn.authenticated = true;
+    // audit21 S4-04：COM_PROCESS_INFO 按真实连接清单组装行；单测需像真实 accept 路径一样注册连接。
+    server._connections.set(conn.connectionId, conn);
     const sent = [];
     conn._send = (b) => { sent.push(Buffer.from(b)); };
     conn._handlePacket(Buffer.from([0x0a]), 0);
