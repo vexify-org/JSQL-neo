@@ -158,7 +158,8 @@ function findLocks(dir) {
     const ui = new WebUI({ port: 0, host: '127.0.0.1', dataDir: dir, authToken: 'secret123' });
     const port = await ui.start();
     try {
-      const page = await (await fetch(`http://127.0.0.1:${port}/`)).text();
+      // A22-S15-02：匿名 GET / 已回 401；校验控制台页面标记需带令牌取包。
+      const page = await (await fetch(`http://127.0.0.1:${port}/`, { headers: { Authorization: 'Bearer secret123' } })).text();
       assert.ok(/id="authbar"/.test(page) && /id="token"/.test(page), '页面应有 token 输入条');
       assert.ok(/localStorage\.getItem\('jsql_auth_token'\)/.test(page), '页面应从 localStorage 读取令牌');
       assert.ok(/Authorization['"]\s*\]\s*=\s*'Bearer '\s*\+\s*authToken/.test(page), 'q() 应注入 Bearer 头');

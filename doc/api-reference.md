@@ -113,7 +113,7 @@ await db.insert('users', { id: 9, name: 'Dave', age: 25 });   // → primary key
 await db.find('users', { age: { $gte: 18 } }, { limit: 10 }); // → Row[]
 await db.findById('users', 1);                                // → Row | null
 await db.count('users', { age: { $gte: 18 } });               // → number
-await db.update('users', { name: 'Dave' }, { age: 26 });
+await db.update('users', { age: 26 }, { name: 'Dave' });
 await db.updateById('users', 9, { age: 27 });
 await db.removeWhere('users', { name: 'Eve' });
 await db.removeById('users', 9);

@@ -52,7 +52,7 @@ Dependencies are strictly one-directional: upper layers may call lower layers, b
 
 ## A Single Write
 
-1. **Entry point** — `db.table('t').insert(row)` or `insertMany([...])` ([table.js](../lib/table.js)).
+1. **Entry point** — `db.table('t').insert(row)` or `db.table('t').insertMany([...])` (equivalent to `db.insert('t', row)` / `db.insertMany('t', [...])`; see [table.js](../lib/table.js)).
 2. **Memory** — the row is written to row storage and indexes are updated; `insertMany` triggers only one WAL record after the whole batch is loaded.
 3. **WAL** — `_walLogUpsert` → `_writeWAL` in `lib/database.js`. The default is `walSyncInterval: 20` (millisecond-level coalescing window); `0` means `fsync` every record; call `db.syncWAL()` when you need to force a flush to disk.
 4. **Checkpoint** — after accumulating `walCheckpointOps` (default 1000) entries, the WAL contents are merged back into the snapshot and the WAL is truncated.
