@@ -36,10 +36,10 @@ Dependencies are strictly one-directional: upper layers may call lower layers, b
 
 | Path | Responsibility | Size (lines) |
 | --- | --- | --- |
-| `lib/sql.js` | SQL lexing, parsing, query planning and execution | ~15.8k |
+| `lib/sql.js` | SQL lexing, parsing, query planning and execution | ~16.6k |
 | `lib/database.js` | Connections, transactions, WAL, `syncWAL()`, checkpoints | ~4.9k |
-| `lib/table.js` | Tables, indexes, constraints, bulk inserts | ~3.3k |
-| `lib/mongo_server.js` / `mysql_server.js` / `pg_server.js` | Three Wire Protocols | 2.6k / 2.5k / 2.3k |
+| `lib/table.js` | Tables, indexes, constraints, bulk inserts | ~3.4k |
+| `lib/mongo_server.js` / `mysql_server.js` / `pg_server.js` | Three Wire Protocols | 2.7k / 2.6k / 2.4k |
 | `lib/native_client.js` | Load `.node`, export stubs, expose `NATIVE_AVAILABLE` | ~1.8k |
 | `lib/multiserver.js` | Single-port first-packet sniffing gateway | — |
 | `lib/query.js` / `btree.js` / `row_cache.js` / `columnar_fast.js` | Filter compilation, B+ tree, row cache, columnar fast path | — |

@@ -266,16 +266,16 @@ t('A23-S15-10 architecture.md 行数与测试文件数为当前基线口径', as
   const arch = read('doc/architecture.md');
   const lineCount = (rel) => read(rel).split(/\r?\n/).length;
   const claimed = {
-    'lib/sql.js': 15.8,
+    'lib/sql.js': 16.6,
     'lib/database.js': 4.9,
-    'lib/table.js': 3.3,
+    'lib/table.js': 3.4,
   };
   for (const [f, k] of Object.entries(claimed)) {
     const actual = lineCount(f) / 1000;
     assert.ok(Math.abs(actual - k) <= 0.15, `${f} 文档 ~${k}k 与实测 ${actual.toFixed(1)}k 不符`);
   }
   const serverActual = {
-    'lib/mongo_server.js': 2.6, 'lib/mysql_server.js': 2.5, 'lib/pg_server.js': 2.3,
+    'lib/mongo_server.js': 2.7, 'lib/mysql_server.js': 2.6, 'lib/pg_server.js': 2.4,
   };
   for (const [f, k] of Object.entries(serverActual)) {
     const actual = lineCount(f) / 1000;
