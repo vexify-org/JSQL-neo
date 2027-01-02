@@ -281,7 +281,12 @@ async function ioRedis(port) {
     const { sock, send } = await rawClient(port);
     const id1 = await send('XADD', ['s', '*', 'v', '1']);
     const id2 = await send('XADD', ['s', '*', 'v', '2']);
-    assert.ok(/^\d+-0$/.test(id1) && /^\d+-1$/.test(id2), `ids=${id1},${id2}`);
+    // XADD * 的毫秒部分取当前时钟：同一毫秒内序号递增，跨毫秒则序号重置为 0。
+    // 原断言固定要求两条都为同一毫秒（-0 / -1），在毫秒边界上会偶发失败。
+    const [ms1, seq1] = String(id1).split('-').map(Number);
+    const [ms2, seq2] = String(id2).split('-').map(Number);
+    assert.ok(seq1 === 0 && Number.isFinite(ms1) && Number.isFinite(seq2) &&
+      (ms2 > ms1 || (ms2 === ms1 && seq2 === 1)), `ids=${id1},${id2}`);
     const xr = await send('XRANGE', ['s', '-', '+']);
     assert.strictEqual(xr.length, 2);
     assert.deepStrictEqual(xr[0][1], ['v', '1']);
