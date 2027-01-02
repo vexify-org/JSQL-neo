@@ -144,7 +144,7 @@ function ok(name, cond, got) {
     const srv = net.createServer(() => { /* 故意不写任何响应 */ });
     await new Promise((r) => srv.listen(0, '127.0.0.1', r));
     const port = srv.address().port;
-    const client = new HttpJSQL({ port, host: '127.0.0.1', timeoutMs: 300 });
+    const client = new HttpJSQL({ port, host: '127.0.0.1', db: 'demo', timeoutMs: 300 });
     let settled = false;
     let rejectMsg = null;
     client.find('t', { a: 1 })
