@@ -528,6 +528,7 @@ const cli = (yaggs || require('./yaggs-fallback').buildYaggsFallback(_pkg))({
     sub.option('port', { alias: ['p'], type: 'number', description: 'Listen port (default 3306)' });
     sub.option('host', { type: 'string', description: 'Listen host (default 127.0.0.1)' });
     sub.option('data-dir', { alias: ['d'], type: 'string', description: 'Directory to store databases' });
+    sub.option('auth', { alias: ['a'], type: 'string', description: 'User credential: user:password[:db1,db2] (repeatable)' });
     sub.option('no-auth', { type: 'boolean', description: 'Allow connections without authentication' });
     sub.option('log', { type: 'boolean', description: 'Log queries to stdout' });
     sub.option('mysql-only', { type: 'boolean', description: 'Serve the MySQL wire protocol only' });
@@ -536,18 +537,29 @@ const cli = (yaggs || require('./yaggs-fallback').buildYaggsFallback(_pkg))({
     let host;
     let dataDir;
     try {
-      rejectUnknownFlags(['port', 'p', 'host', 'data-dir', 'd', 'no-auth', 'log', 'mysql-only', 'help', 'h', 'json']);
+      rejectUnknownFlags(['port', 'p', 'host', 'data-dir', 'd', 'auth', 'a', 'no-auth', 'log', 'mysql-only', 'help', 'h', 'json']);
       port = parseListenPort(argv.port, 'port');
       host = stringOption(argv, 'host');
       dataDir = stringOption(argv, 'data-dir');
     }
     catch (e) { console.error('Error: ' + e.message); process.exit(1); return; }
+    const authSpecs = [];
+    const { parseAuthSpecs } = require('./jsql-server-control');
+    for (let i = 0; i < RAW_ARGV.length; i++) {
+      const a = RAW_ARGV[i];
+      if (a === '--auth' || a === '-a') {
+        if (RAW_ARGV[i + 1]) authSpecs.push(RAW_ARGV[++i]);
+      } else if (a.startsWith('--auth=')) {
+        authSpecs.push(a.slice(7));
+      }
+    }
     const options = {
       port: port != null ? port : 3306,
       host: host || '127.0.0.1',
       dataDir,
       noAuth: argv['no-auth'] === true,
     };
+    if (authSpecs.length > 0) options.auth = parseAuthSpecs(authSpecs);
     if (argv.log) options.onQuery = (q) => console.log('[sql]', q);
     options.onError = (err) => {
       console.error('Error: ' + formatListenError(err, 'port'));

@@ -142,7 +142,8 @@ jsql bench --rows 10000 --iterations 100    # built-in benchmark
 > When `jsql ui` listens on a loopback address only, same-origin browser pages can query it directly; with
 > `--auth-token <token>`, all `/api/*` requests must carry `Authorization: Bearer <token>`. After receiving a 401,
 > the built-in console shows a token input bar (stored only in the local `localStorage`), and subsequent requests
-> automatically include the Bearer header.
+> automatically include the Bearer header. When `--auth-token` is omitted, the token is read from the
+> `JSQL_AUTH_TOKEN` environment variable (same Bearer scheme).
 
 ## export / import — data migration
 

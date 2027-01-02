@@ -47,7 +47,7 @@ npx jsql-neo ui --port 8080
 
 Then open http://localhost:8080
 
-> When listening only on loopback, same-origin browser pages can query directly; to expose it externally add `--auth-token <token>`, and the API will require Bearer authentication.
+> When listening only on loopback, same-origin browser pages can query directly; to expose it externally add `--auth-token <token>`, and the API will require Bearer authentication. The token can also be supplied via the `JSQL_AUTH_TOKEN` environment variable when `--auth-token` is omitted.
 
 ## Multi-Protocol Server
 

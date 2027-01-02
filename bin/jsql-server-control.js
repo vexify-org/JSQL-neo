@@ -159,6 +159,8 @@ async function start(opts = {}) {
     try { priorConfig = fs.readFileSync(CONF_FILE, 'utf8'); } catch (_) { priorConfig = null; }
   }
   fs.writeFileSync(CONF_FILE, JSON.stringify(cfg, null, 2), 'utf8');
+  // A21-S15-01：配置文件含明文认证口令，收紧为属主独占（0600），不继承 umask 的 0644。
+  try { fs.chmodSync(CONF_FILE, 0o600); } catch (_) {}
 
   const entry = path.join(__dirname, 'jsql-server');
   const logFd = fs.openSync(LOG_FILE, 'a');
@@ -183,6 +185,8 @@ async function start(opts = {}) {
   child.unref();
 
   fs.writeFileSync(PID_FILE, JSON.stringify({ pid: child.pid, token }), 'utf8');
+  // A21-S15-01：PID 文件含进程身份令牌，收紧为属主独占（0600）。
+  try { fs.chmodSync(PID_FILE, 0o600); } catch (_) {}
 
   const ready = await waitReady(cfg.port, cfg.host, 5000, child, readyFile);
   try { fs.unlinkSync(readyFile); } catch (_) {}
@@ -294,4 +298,4 @@ async function status(opts = {}) {
   return lines.join('\n');
 }
 
-module.exports = { serverControl: { start, stop, status }, STATE_DIR, PID_FILE, LOG_FILE, CONF_FILE };
+module.exports = { serverControl: { start, stop, status }, parseAuthSpecs, STATE_DIR, PID_FILE, LOG_FILE, CONF_FILE };
