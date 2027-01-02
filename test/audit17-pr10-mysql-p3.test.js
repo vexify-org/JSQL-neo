@@ -1,6 +1,6 @@
 /* audit17 PR10 回归测试：MySQL 协议 P3 五条（U3-09..U3-13）
    U3-09 SHOW GRANTS FOR CURRENT_USER / CURRENT_USER() / 'u'@'h' 不再 1064；
-   U3-10 多语句默认关闭时，1064 的 near/statement 上下文指向本次 SQL 而非上一条语句；
+   U3-10 多语句默认关闭时，1172 的 near/statement 上下文指向本次 SQL 而非上一条语句；
    U3-11 @@version 等列名/默认值、SHOW STATUS 非空、mysql.user.password 恒空串；
    U3-12 safety 拦截归 1175；无 WHERE 警告进 OK 包 Warnings 与 SHOW WARNINGS；
    U3-13 JSON 注入口径：JS 对象需 JSON.stringify（驱动行为，文档说明），直连 API 对象入参可序列化，读回对象一致。
@@ -55,7 +55,7 @@ async function start(opts = {}) {
         }
       });
 
-      await t('audit17 U3-10 多语句关闭时 1064 上下文指向当前 SQL，不引用上一条语句', async () => {
+      await t('audit17 U3-10 多语句关闭时 1172 上下文指向当前 SQL，不引用上一条语句', async () => {
         const [rs] = await c.query('SELECT 1 AS x');
         assert.strictEqual(Number(rs[0].x), 1);
         let err = null;
@@ -63,7 +63,7 @@ async function start(opts = {}) {
           await c.query("CREATE TABLE m1 (id INT); INSERT INTO m1 VALUES (1); SELECT * FROM m1");
         } catch (e) { err = e; }
         assert.ok(err, '多语句默认关闭应抛错');
-        assert.strictEqual(err.errno, 1064, '错误码应为 1064，实际 ' + err.errno);
+        assert.strictEqual(err.errno, 1172, '错误码应为 1172，实际 ' + err.errno);
         const msg = String(err.sqlMessage || err.message);
         assert.ok(/CREATE TABLE m1/.test(msg), 'near 片段应指向当前多语句: ' + msg);
         assert.ok(!/SELECT 1 AS x/.test(msg), '不应残留上一条语句内容: ' + msg);

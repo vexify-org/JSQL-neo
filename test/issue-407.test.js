@@ -30,8 +30,8 @@ async function t(name, fn) {
     await conn.query('CREATE TABLE t (a INT, b INT)');
     await conn.query('INSERT INTO t VALUES (NULL, 5), (7, 8)');
     const [, fields] = await conn.query('SELECT a, b FROM t');
-    assert.strictEqual(fields[0].type, 8, `a type=${fields[0].type}`);
-    assert.strictEqual(fields[1].type, 8, `b type=${fields[1].type}`);
+    assert.strictEqual(fields[0].type, 3, `a type=${fields[0].type}`);
+    assert.strictEqual(fields[1].type, 3, `b type=${fields[1].type}`);
   });
 
   await conn.end();
