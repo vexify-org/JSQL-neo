@@ -48,7 +48,8 @@ async function boot(opts = {}) {
   await seed.createTable('t', { id: { type: 'integer', primaryKey: true, autoIncrement: true }, name: { type: 'string' } });
   await seed.insert('t', [{ id: 1, name: 'a' }]);
   await seed.close();
-  const ui = new WebUI(Object.assign({ port: 0, host: '127.0.0.1', dataDir: dir, noAuth: true }, opts));
+  // A22-S15-04：noAuth 与 authToken 同配时以显式免认证为准；测试令牌闸时不再注入 noAuth。
+  const ui = new WebUI(Object.assign({ port: 0, host: '127.0.0.1', dataDir: dir, noAuth: opts.authToken ? false : true }, opts));
   const port = await ui.start();
   return { ui, port, dir };
 }
