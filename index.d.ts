@@ -11,6 +11,7 @@ declare namespace JSQLNeo {
     | 'boolean'
     | 'date' | 'datetime' | 'timestamp'
     | 'object' | 'json' | 'array'
+    | 'vector'
     | 'any' | 'binary';
 
   export interface FieldDef {
@@ -24,6 +25,10 @@ declare namespace JSQLNeo {
     maxLength?: number;
     min?: number;
     max?: number;
+    /** 向量列维度（`type === 'vector'` 时必填），兼容 dimension / dim 别名。 */
+    vectorDim?: number;
+    dimension?: number;
+    dim?: number;
     default?: unknown;
     check?: string;
     ref?: string;
