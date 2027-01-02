@@ -26,7 +26,6 @@
     "./lib/plugins": "./lib/plugins/index.js",
     "./lib/xql": "./lib/xql/index.js",
     "./lib/*.js": "./lib/*.js",
-    "./lib/*": "./lib/*.js",
     "./package.json": "./package.json",
     "./elfvm": "./lib/elfvm.js",
     "./sqlite": "./lib/sqlite_compat.js"
@@ -42,7 +41,6 @@
     "bin/",
     "src/",
     "wasm/",
-    "native/",
     "nativesrc/",
     "!nativesrc/**/target/",
     "postinstall.js",
@@ -124,8 +122,7 @@
   },
   "dependencies": {},
   "optionalDependencies": {
-    "@vexify-org/yaggs": "^8.1.1",
-    "vmemex": "^0.1.0"
+    "@vexify-org/yaggs": "^8.1.1"
   },
   "devDependencies": {
     "c8": "^12.0.0"
