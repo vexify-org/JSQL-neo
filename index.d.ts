@@ -162,6 +162,17 @@ declare namespace JSQLNeo {
     rollbackTo(name: string): void;
     releaseSavepoint(name: string): void;
     listSavepoints(): string[];
+
+    /** S12-06：列式聚合（SUM/AVG/MIN/MAX/COUNT），各引擎对称暴露。 */
+    aggregate(table: string, op: string, field: string): Promise<any>;
+    /** S12-07：会话内索引定义登记（能力对齐，不承诺索引加速）。 */
+    createIndex(table: string, columns: string | string[], opts?: { unique?: boolean; name?: string }): Promise<{ table: string; columns: string[]; name: string }>;
+    dropIndex(table: string, name: string): Promise<{ dropped: boolean }>;
+
+    /** S12-14：事务状态自省。 */
+    inTransaction(): boolean;
+    hasActiveTx(): boolean;
+    getTransactionState(): { active: boolean; readOnly: boolean; failed: boolean; isolation: string | null; lastError: string | null; savepoints: string[] };
     hasTable(name: string): Promise<boolean>;
     getTables(): Promise<string[]>;
     getTableSchema(name: string): Promise<Schema | null>;
