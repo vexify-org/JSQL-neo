@@ -4,7 +4,7 @@
 > MySQL、PostgreSQL、MongoDB、Redis 与 SQL，以 native + WASM + 纯 JS 三种形态发布，并且**零依赖**运行。
 > 一个手感可无缝替换的 **SQLite 替代品**，同时还能对接你现有的数据库客户端。
 
-> **v6.11.7** — stable release（稳定版）· [github.com/vexify-org/JSQL-neo](https://github.com/vexify-org/JSQL-neo) · [jsql-neo.js.org](https://jsql-neo.js.org) · [**在浏览器中试用 →**](https://jsql-neo.js.org/#play)
+> **v6.12.0** — stable release（稳定版）· [github.com/vexify-org/JSQL-neo](https://github.com/vexify-org/JSQL-neo) · [jsql-neo.js.org](https://jsql-neo.js.org) · [**在浏览器中试用 →**](https://jsql-neo.js.org/#play)
 
 [English](README.md) · 中文
 
@@ -456,8 +456,8 @@ db.xqlIndex('users', 'score', 'range');
 | 路径 | 说明 |
 |---|---|
 | `lib/` | 核心 JS 引擎：`Database`、`executeSQL`、查询规划、索引、WAL、列式视图、插件 |
-| `bin/` | `jsql` CLI 入口（`jsql`、`jsql serve`、TUI、Web UI 启动器） |
-| `src/` | CLI 源码（参数解析、命令） |
+| `bin/` | `jsql` CLI 入口：命令注册、旗标解析与分派（`jsql`、`jsql serve`、TUI、Web UI 启动器） |
+| `src/cli/` | 由 `bin/jsql` 加载的插件子命令模块 |
 | `wasm/` | 预构建 WASM 包与浏览器入口（`wasm/browser.mjs`） |
 | `nativesrc/` | Rust 工作区：核心引擎、N-API 原生插件、WASM 绑定 |
 | `test/` | Node 测试套件（`npm test`） |

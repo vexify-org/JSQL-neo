@@ -14,7 +14,21 @@ const LOG_FILE = path.join(STATE_DIR, 'server.log');
 const CONF_FILE = path.join(STATE_DIR, 'server.json');
 
 function ensureStateDir() {
-  fs.mkdirSync(STATE_DIR, { recursive: true, mode: 0o700 });
+  let st;
+  try {
+    st = fs.lstatSync(STATE_DIR);
+  } catch (e) {
+    if (e && e.code === 'ENOENT') {
+      fs.mkdirSync(STATE_DIR, { recursive: true, mode: 0o700 });
+      return;
+    }
+    throw e;
+  }
+  // A23-S8-15：状态目录路径被普通文件占用时，不要把裸 EEXIST/mkdir 透出给用户，
+  // 翻译成人读路径错误（对照 exportToFile 对父级为文件的错误翻译口径）。
+  if (!st.isDirectory()) {
+    throw new Error(`状态目录 ${STATE_DIR} 已存在但不是目录（请移除该普通文件后重试，或将 HOME 指向其他位置）`);
+  }
 }
 
 // #537：PID 文件同时保存启动令牌。仅凭数字 PID 判活会在 PID 被复用后
@@ -123,7 +137,14 @@ async function start(opts = {}) {
   ensureStateDir();
   const existing = readPidInfo();
   if (isOurServer(existing)) {
-    return `jsql server is already running (pid ${existing.pid}).`;
+    // A23-S8-02：回显现有实例正在监听的 host:port，并说明本次 --port/--host/--data-dir
+    // 等启动参数因已有实例而不生效，避免编排脚本误以为新端口已绑定。
+    let existingCfg = {};
+    try { existingCfg = JSON.parse(fs.readFileSync(CONF_FILE, 'utf8')); } catch (_) { /* 配置缺失/损坏时只给 pid */ }
+    const host = existingCfg.host || '127.0.0.1';
+    const port = existingCfg.port != null ? existingCfg.port : 3306;
+    return `jsql server is already running (pid ${existing.pid}, ${host}:${port}). ` +
+      '已有实例在运行，本次 --port/--host/--data-dir 等参数未生效；如需更换请先 `server stop`。';
   }
 
   // A20-S8-07：--config 指向缺失/不可读文件必须报错，不能静默回落默认配置。
@@ -143,7 +164,13 @@ async function start(opts = {}) {
   }
   if (opts.port != null) cfg.port = opts.port;
   if (opts.host != null) cfg.host = opts.host;
+  // A23-S8-01：server.json 是一次性启动配置，不是跨实例持久凭据。本次未显式传入
+  // --data-dir 时复位为内存库；未传 --auth（且非 --no-auth）时清掉上一次残留的
+  // 认证信息，裸 `server start` 不应沿用旧实例的 auth/dataDir。显式 --config 文件
+  // 是本次启动由用户提供的来源，其自带 auth 不被清除。
+  const persistedState = opts.config === undefined;
   if (opts.dataDir != null) cfg.dataDir = path.resolve(opts.dataDir);
+  else if (persistedState) delete cfg.dataDir;
   if (opts.noAuth) {
     cfg.noAuth = true;
     delete cfg.auth;
@@ -151,13 +178,20 @@ async function start(opts = {}) {
     delete cfg.password;
   } else {
     cfg.noAuth = false;
+    if (opts.auth) {
+      cfg.auth = parseAuthSpecs(Array.isArray(opts.auth) ? opts.auth : [opts.auth]);
+    } else if (persistedState) {
+      delete cfg.auth;
+      delete cfg.user;
+      delete cfg.password;
+    }
   }
-  if (opts.auth) cfg.auth = parseAuthSpecs(Array.isArray(opts.auth) ? opts.auth : [opts.auth]);
-  // S8-12：落盘前先保留既有配置文本；启动失败时回滚本次写出的 server.json，避免陈旧配置残留。
-  let priorConfig = null;
-  if (fs.existsSync(CONF_FILE)) {
-    try { priorConfig = fs.readFileSync(CONF_FILE, 'utf8'); } catch (_) { priorConfig = null; }
-  }
+    if (opts.auth) cfg.auth = parseAuthSpecs(Array.isArray(opts.auth) ? opts.auth : [opts.auth]);
+    // S8-12：落盘前先保留既有配置文本；启动失败时回滚本次写出的 server.json，避免陈旧配置残留。
+    let priorConfig = null;
+    if (fs.existsSync(CONF_FILE)) {
+      try { priorConfig = fs.readFileSync(CONF_FILE, 'utf8'); } catch (_) { priorConfig = null; }
+    }
   fs.writeFileSync(CONF_FILE, JSON.stringify(cfg, null, 2), 'utf8');
   // A21-S15-01：配置文件含明文认证口令，收紧为属主独占（0600），不继承 umask 的 0644。
   try { fs.chmodSync(CONF_FILE, 0o600); } catch (_) {}

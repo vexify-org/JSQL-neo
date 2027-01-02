@@ -108,8 +108,9 @@ async function redisCmd(read, sock, ...args) {
     assert.deepStrictEqual(r.rows[0][0], ['b']);
   });
 
-  // A9-B#1：内存模式 SHOW DATABASES 必须列出已 CREATE DATABASE 的库 + 默认 jsql
-  await t('audit9 A9-B#1 内存模式 SHOW DATABASES 列出 alpha/beta/jsql', async () => {
+  // A9-B#1：内存模式 SHOW DATABASES 必须列出已 CREATE DATABASE 的库 + 默认库（与 _defaultDbName 一致，
+  // audit23 S4-06 修正：此前硬编码的 jsql 既不可 USE 也不在 _databases 中，改为真实默认库名 default）
+  await t('audit9 A9-B#1 内存模式 SHOW DATABASES 列出 alpha/beta/default', async () => {
     const srv = await h.startServer({ dataDir: ':memory:', noAuth: true });
     const c = await h.rawConnect(srv.address.port);
     try {
@@ -125,7 +126,8 @@ async function redisCmd(read, sock, ...args) {
       }
       assert.ok(names.includes('alpha'), '应列出 alpha，实际 ' + JSON.stringify(names));
       assert.ok(names.includes('beta'), '应列出 beta，实际 ' + JSON.stringify(names));
-      assert.ok(names.includes('jsql'), '应保留默认库 jsql，实际 ' + JSON.stringify(names));
+      assert.ok(names.includes('default'), '应保留默认库 default，实际 ' + JSON.stringify(names));
+      assert.ok(!names.includes('jsql'), '不应再列出不可 USE 的幻影库 jsql，实际 ' + JSON.stringify(names));
     } finally {
       c.sock.end();
       await new Promise(r => srv.close(r));

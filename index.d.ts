@@ -315,6 +315,14 @@ declare namespace JSQLNeo {
     start(): Promise<number>;
     stop(): Promise<void>;
     listDatabases(): { name: string; tables: number }[];
+    /** 打开（或复用缓存的）指定数据库实例 */
+    db(name: string): Promise<unknown>;
+    /** 返回指定数据库在 dataDir 下的文件/目录路径 */
+    dbPath(name: string): string;
+    /** 列出给定引擎实例的用户表及行数 */
+    tableList(db: unknown): { name: string; count: number }[];
+    /** HTTP 请求入口（静态文件 + /api/* 处理器） */
+    handle(req: import('http').IncomingMessage, res: import('http').ServerResponse): Promise<void>;
   }
 
   export interface MigrateResult {
@@ -434,6 +442,19 @@ declare namespace JSQLNeo {
     session?: Record<string, unknown>;
     /** 5.5.0+：原生 `?` 占位符绑定值（与 applyParams 的数组入参二选一） */
     params?: unknown[];
+    /** 注册的标量函数：函数名 → 实现 */
+    functions?: Record<string, (...fnArgs: unknown[]) => unknown>;
+    /** 注册的聚合函数/聚合配置 */
+    aggregates?: Record<string, unknown>;
+    /** 单条语句/输入 SQL 长度上限（字节或字符），传 Infinity 关闭 */
+    maxSqlLength?: number;
+    /** 协议方言：'mysql' | 'pg' 等，影响 information_schema 与类型口径 */
+    dialect?: string;
+    /** information_schema 跨库枚举提供者（listDatabases / getDatabase） */
+    infoSchemaProvider?: {
+      listDatabases(): Promise<string[]>;
+      getDatabase(name: string): Promise<unknown>;
+    };
   }
 
   /** AST 节点：带字符串 type 的普通对象树 */
@@ -792,9 +813,10 @@ declare namespace JSQLNeo {
   }
 
   export class JSQL_Error extends Error {
-    code: number;
-    codeKey: string;
-    args: unknown[];
+    code: number | string;
+    details?: Record<string, unknown>;
+    timestamp?: string;
+    toJSON(): { error: boolean; code: number | string; message: string; details?: Record<string, unknown>; timestamp?: string };
   }
 
   export const ErrorCodes: Record<string, { code: number; msg: string }>;

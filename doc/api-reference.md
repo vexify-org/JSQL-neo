@@ -238,6 +238,60 @@ await db.query("CREATE INDEX idx_composite ON orders(user_id, created_at)");
 await db.query("DROP INDEX idx_email ON orders", { allowWrites: true });
 ```
 
+### Views, triggers, attached databases
+
+```js
+// Views (virtual tables backed by a Query-building function)
+db.createView('adults', (db) => db.users.where({ age: { $gte: 18 } }).select(['name', 'age']));
+await db.adults.get();               // rows
+db.getViews();                       // → string[]
+db.dropView('adults');
+
+// Triggers
+db.createTrigger('log_insert', { event: 'insert', table: 'users', timing: 'after' }, (row) => { /* ... */ });
+db.getTriggers();                    // → [{ name, timing, event, table }]
+db.dropTrigger('log_insert');
+
+// Attached databases (cross-database access)
+db.attach('other', otherDb);
+db.getAttached();                    // → string[]
+db.detach('other');
+```
+
+### CSV import / export
+
+```js
+await db.importCSV('users.csv', 'users', { delimiter: ',', hasHeader: true, skipRows: 0, mapping: { csvCol: 'schemaCol' }, strict: false });
+const count = db.exportCSV('users.csv', 'users', { age: { $gte: 18 } }, { delimiter: ',', fields: ['id', 'name'] });
+// → number of data rows written
+```
+
+### Storage conversion
+
+```js
+db.convertToColumnar('users');       // build the columnar read cache for a table
+db.convertToRow('users');            // drop the columnar cache and go back to row storage
+```
+
+### Change streams and version history
+
+```js
+const unsubscribe = db.onChange((event) => {
+  // event: { type, table, data, timestamp }
+});
+unsubscribe();                       // stop listening
+
+const stream = db.createChangeStream(); // async iterator over change events
+const versions = db.getVersions('users'); // row version history (requires versioning enabled)
+```
+
+### Diagnostics
+
+```js
+db.getWALInfo();                     // → { enabled, path, pendingOps, flushedCount, replaySummary, lastError }
+db.getRecoveryReport();               // → { ...recovery report } | null
+```
+
 ## Table
 
 ```js

@@ -248,6 +248,8 @@ async function updateHandler(argv) {
       dryRun: argv['dry-run'] === true,
     });
     if (argv.json) console.log(JSON.stringify(result, null, 2));
+    // A23-S8-12：失败文案与 plugin/import/export/mod 等命令一致走 stderr，stdout 只留成功/JSON 输出。
+    else if (!result.ok) console.error(updater.formatResult(result));
     else console.log(updater.formatResult(result));
     if (!result.ok) process.exitCode = 1;
   } catch (e) {
@@ -527,7 +529,7 @@ const cli = (yaggs || require('./yaggs-fallback').buildYaggsFallback(_pkg))({
       let result;
       try {
       if (ext === '.sql') {
-        result = await migrate.importDumpFile(db, file, { strict: !!argv.strict });
+        result = await migrate.importDumpFile(db, file, { strict: !!argv.strict, overwrite: !!argv.overwrite });
       } else if (ext === '.json') {
         // #354：不要把文件先 JSON.parse 成对象再传入——那样 BigInt marker
         // ({__jsql_bigint__:"..."}) 不会还原，>2^53 整数列导入会抛 1292。
@@ -1130,7 +1132,13 @@ const cli = (yaggs || require('./yaggs-fallback').buildYaggsFallback(_pkg))({
       for (let i = 0; i < RAW_ARGV.length; i++) {
         const a = RAW_ARGV[i];
         if (a === '--auth' || a === '-a') {
-          if (RAW_ARGV[i + 1]) authSpecs.push(RAW_ARGV[++i]);
+          const next = RAW_ARGV[i + 1];
+          // A23-S8-08：--auth 末尾缺取值必须显式抛错并中止命令，不能让解析器的
+          // "requires an argument" 只打印不拦截，导致服务仍以默认/无认证方式拉起。
+          if (next === undefined || next.startsWith('-')) {
+            throw new Error("--auth 缺少取值（用法：--auth user:pass[:db1,db2]）");
+          }
+          authSpecs.push(RAW_ARGV[++i]);
         } else if (a.startsWith('--auth=')) {
           authSpecs.push(a.slice(7));
         }

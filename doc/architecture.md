@@ -36,11 +36,11 @@ Dependencies are strictly one-directional: upper layers may call lower layers, b
 
 | Path | Responsibility | Size (lines) |
 | --- | --- | --- |
-| `lib/sql.js` | SQL lexing, parsing, query planning and execution | ~11.7k |
-| `lib/database.js` | Connections, transactions, WAL, `syncWAL()`, checkpoints | ~3.6k |
-| `lib/table.js` | Tables, indexes, constraints, bulk inserts | ~2.7k |
-| `lib/mongo_server.js` / `mysql_server.js` / `pg_server.js` | Three Wire Protocols | 1.9k / 1.7k / 1.5k |
-| `lib/native_client.js` | Load `.node`, export stubs, expose `NATIVE_AVAILABLE` | ~1.3k |
+| `lib/sql.js` | SQL lexing, parsing, query planning and execution | ~17.9k |
+| `lib/database.js` | Connections, transactions, WAL, `syncWAL()`, checkpoints | ~5.2k |
+| `lib/table.js` | Tables, indexes, constraints, bulk inserts | ~3.5k |
+| `lib/mongo_server.js` / `mysql_server.js` / `pg_server.js` | Three Wire Protocols | 3.0k / 2.7k / 2.8k |
+| `lib/native_client.js` | Load `.node`, export stubs, expose `NATIVE_AVAILABLE` | ~1.8k |
 | `lib/multiserver.js` | Single-port first-packet sniffing gateway | — |
 | `lib/query.js` / `btree.js` / `row_cache.js` / `columnar_fast.js` | Filter compilation, B+ tree, row cache, columnar fast path | — |
 | `src/cli/` | CLI subcommands and plugin commands | — |
@@ -48,7 +48,10 @@ Dependencies are strictly one-directional: upper layers may call lower layers, b
 | `nativesrc/jsql-neo-native` | N-API bindings (`src/lib.rs`, 399 lines) | — |
 | `nativesrc/jsql-neo-wasm` | wasm-bindgen bindings (418 lines) | — |
 | `wasm/` | Prebuilt browser artifacts and `.d.ts` | — |
-| `test/` | 237 test files, including `issue-*.test.js` regressions | ~25k |
+| `test/` | Node test suite (`npm test`), including `issue-*.test.js` regressions | — |
+
+> Line counts and file counts are approximate snapshots at release time and drift as the code evolves; treat the
+> numbers as order-of-magnitude guidance, not a strict contract.
 
 ## A Single Write
 

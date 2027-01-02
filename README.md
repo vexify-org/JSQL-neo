@@ -478,8 +478,8 @@ suitable for CI gates. See [doc/cli.md](doc/cli.md).
 | Path | What it is |
 |---|---|
 | `lib/` | Core JS engine: `Database`, `executeSQL`, query planner, indexes, WAL, columnar view, plugins |
-| `bin/` | `jsql` CLI entry points (`jsql`, `jsql serve`, TUI, Web UI launcher) |
-| `src/` | CLI source (argument parsing, commands) |
+| `bin/` | `jsql` CLI entry point: command registration, flag parsing and dispatch (`jsql`, `jsql serve`, TUI, Web UI launcher) |
+| `src/cli/` | Plugin subcommand modules loaded by `bin/jsql` |
 | `wasm/` | Prebuilt WASM bundle and browser entry (`wasm/browser.mjs`) |
 | `nativesrc/` | Rust workspace: core engine, N-API native addon, WASM bindings |
 | `test/` | Node test suite (`npm test`) |

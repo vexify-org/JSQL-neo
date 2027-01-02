@@ -43,12 +43,14 @@ function main() {
   // ---------- 先全部校验，任何一项不满足都不写文件 ----------
   const index = read('index.js');
   const readme = read('README.md');
+  const readmeZh = read('README.zh.md');
   const changelog = read('CHANGELOG.md');
   const cliDoc = read('doc/cli.md');
   const eol = changelog.includes('\r\n') ? '\r\n' : '\n';
 
   if (!index.includes('JSQL-NEO v' + current)) fail('index.js 里找不到当前版本 JSQL-NEO v' + current);
   if (!readme.includes('**v' + current + '**')) fail('README 里找不到当前版本横幅 **v' + current + '**');
+  if (!readmeZh.includes('**v' + current + '**')) fail('README.zh.md 里找不到当前版本横幅 **v' + current + '**');
   if (changelog.includes('## [' + version + ']')) fail('CHANGELOG 已有 [' + version + '] 章节');
   // doc/cli.md 的 `jsql version` 样例输出（audit10 #665 会校验它 == package.json）
   if (!cliDoc.includes('jsql version' + '\n' + '# ' + current)) fail('doc/cli.md 里找不到版本样例 jsql version → # ' + current);
@@ -99,6 +101,8 @@ function main() {
     '$1' + releaseWord
   );
   write('README.md', newReadme);
+  const newReadmeZh = readmeZh.split('**v' + current + '**').join('**v' + version + '**');
+  write('README.zh.md', newReadmeZh);
   for (const [f, out] of docUpdates) write(f, out);
 
   const replacement = ['## [Unreleased]', '', '## [' + version + '] — ' + date, '', ...trimmed, ''];

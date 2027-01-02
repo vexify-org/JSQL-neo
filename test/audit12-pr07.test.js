@@ -152,9 +152,11 @@ function runCli(args) {
       assert.ok(files.includes(demo), `files 清单应排除 ${demo}`);
     }
     assert.ok(!files.some(f => /^doc\/demo\./.test(f)), '不应正向打包 doc/demo.* 媒体');
-    for (const runtime of ['index.js', 'index.d.ts', 'lib/', 'bin/', 'src/', 'wasm/', 'native/']) {
+    // audit23 S14-06：native/ 源码树中并不存在（由 postinstall 安装后填充），不应列为打包白名单
+    for (const runtime of ['index.js', 'index.d.ts', 'lib/', 'bin/', 'src/', 'wasm/']) {
       assert.ok(files.includes(runtime), `运行时必需项 ${runtime} 应保留在 files 清单`);
     }
+    assert.ok(!files.includes('native/'), 'files 不应再列不存在的 native/ 目录');
   });
 
   // ---------- E/04 [P3]：exportTableToCSV 分块遍历，表头与行内容保真 ----------

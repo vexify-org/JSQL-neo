@@ -26,7 +26,13 @@ function parseArgs(argv) {
   const args = { _: [], unknownFlags: [] };
   for (let i = 0; i < argv.length; i++) {
     const a = argv[i];
-    if (a === '--config') { args.config = argv[++i]; }
+    if (a === '--config') {
+      // A23-S8-07：--config 末尾缺取值必须报错，不能静默回落默认配置（3306）。
+      if (i + 1 >= argv.length || argv[i + 1].startsWith('-')) {
+        throw new Error("option '--config' requires a value: <config.json>");
+      }
+      args.config = argv[++i];
+    }
     else if (a.startsWith('--config=')) { args.config = a.slice(9); }
     else if (a === '--help' || a === '-h' || a === 'help') { args.help = true; }
     else if (a.startsWith('--')) { args.unknownFlags.push(a); }
@@ -37,7 +43,10 @@ function parseArgs(argv) {
 
 function loadConfig(configPath) {
   const cfg = { port: 3306, host: '127.0.0.1' };
-  if (!configPath) return cfg;
+  if (configPath === undefined) return cfg;
+  if (configPath === '') {
+    throw new Error("option '--config' requires a value: <config.json>");
+  }
   if (!fs.existsSync(configPath)) {
     throw new Error(`config file not found: ${configPath} (check --config path; omit --config to use defaults)`);
   }
@@ -71,14 +80,22 @@ function buildAuth(cfg) {
 }
 
 async function main() {
-  const args = parseArgs(process.argv.slice(2));
+  let args;
+  try {
+    args = parseArgs(process.argv.slice(2));
+  } catch (e) {
+    console.error(`[jsql-server] ${e.message}`);
+    console.error(USAGE);
+    process.exit(1);
+    return;
+  }
   if (args.help) {
     console.log(USAGE);
     return;
   }
-  if (args.unknownFlags.length || args._.length) {
-    const bad = args.unknownFlags.concat(args._).join(' ');
-    console.error(`[jsql-server] unknown argument: ${bad}`);
+    if (args.unknownFlags.length || args._.length) {
+      const bad = args.unknownFlags.concat(args._).join(' ');
+      console.error(`[jsql-server] unknown argument: ${bad}`);
     console.error(USAGE);
     process.exit(1);
     return;

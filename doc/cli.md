@@ -114,36 +114,79 @@ const srv = createMultiServer({ port: 3306, host: '0.0.0.0', dataDir: './data', 
 srv.listen(() => console.log('listening on', srv.address.port));
 ```
 
-You can also start a single protocol stack on demand (`createPgServer` / `createMongoServer` /
-`createRedisServer`), each listening on its own port.
+You can also start a single protocol stack on demand (`createMysqlServer` / `createPgServer` /
+`createMongoServer` / `createRedisServer`), each listening on its own port.
 
-## server — background multi-protocol service
+## server — background daemon service (start / stop / status)
+
+`jsql server` runs the multi-protocol service (MySQL / PostgreSQL / MongoDB / Redis, with the same
+single-port four-protocol sniffing as `serve`) as a detached background child process
+(`bin/jsql-server`); it supports checking status and stopping it.
 
 ```bash
 jsql server start --port 3306 --data-dir ./data --no-auth
+jsql server start --port 3828 --no-auth --data-dir ./srvdata
+# jsql server started (pid 7580, 127.0.0.1:3828, dataDir: .../srvdata). Log: ~/.jsql/server.log
 jsql server status
+# jsql server is running (pid 7580).
+#   127.0.0.1:3828 listening
 jsql server stop
+# jsql server stopped (pid 7580).
+jsql server status
+# jsql server is not running.   (exit code 1)
 ```
 
-`jsql server start` runs `bin/jsql-server` as a detached background process, sharing `createMultiServer`'s
-single-port four-protocol sniffing (MySQL / PostgreSQL / MongoDB / Redis) with `jsql serve`;
-`--port` / `--host` / `--data-dir` / `--no-auth` and `--config` are all passed through,
-and the PID and logs live in `~/.jsql/` (PID file `~/.jsql/server.pid`; exit code 0 on success — see the start / stop / status section below).
+- Status/log files: `~/.jsql/server.pid` (PID + startup token), `~/.jsql/server.json` (startup config), `~/.jsql/server.log` (child process log).
+- Options: `--port/-p` (default 3306), `--host` (default 127.0.0.1), `--data-dir/-d` (default in-memory),
+  `--auth/-a user:password[:db1,db2]` (repeatable), `--no-auth` (local development only), `--config <json>`.
+- Exit codes: `start` / `stop` return 0 on success; `status` returns 0 when running and 1 when not running (convenient for liveness checks in scripts/CI, with semantics like `systemctl status`);
+  if the action is missing or misspelled (such as `jsql server`, `jsql server reboot`), usage is printed and it exits with 1.
+- The usage shown by `jsql server --help` or in the description is `jsql server <start|stop|status>`.
 
 ## ui / tui / redis / bench
 
 ```bash
 jsql ui --port 8080                         # Web admin UI + HTTP API
-jsql tui --data-dir ./data                  # interactive SQL terminal (history, Tab, CJK alignment)
+jsql tui --data-dir ./data --dialect pg     # interactive SQL terminal (history, Tab, CJK alignment)
 jsql redis --port 6379 --data-dir ./data    # standalone Redis protocol server
-jsql bench --rows 10000 --iterations 100    # built-in benchmark
+jsql bench --rows 10000 --iterations 100    # built-in benchmark (--n is an alias of --rows)
 ```
+
+### ui
+
+| Option | Description |
+| --- | --- |
+| `--port`, `-p` | HTTP port (default 8080) |
+| `--host` | Listen host (default 127.0.0.1) |
+| `--data-dir`, `-d` | Directory containing `*.json` databases (default `.`) |
+| `--auth-token` | Require this Bearer token for `/api/*` |
+| `--readonly` | Never write back to disk |
+| `--no-auth` | Allow anonymous access (local development only) |
+| `--allow-origin` | CORS `Access-Control-Allow-Origin` echoed on every response |
+| `--max-body` | Request body size limit in bytes (default 2 MB) |
 
 > When `jsql ui` listens on a loopback address only, same-origin browser pages can query it directly; with
 > `--auth-token <token>`, all `/api/*` requests must carry `Authorization: Bearer <token>`. After receiving a 401,
 > the built-in console shows a token input bar (stored only in the local `localStorage`), and subsequent requests
 > automatically include the Bearer header. When `--auth-token` is omitted, the token is read from the
 > `JSQL_AUTH_TOKEN` environment variable (same Bearer scheme).
+
+### tui
+
+| Option | Description |
+| --- | --- |
+| `--data-dir, -d` | Data directory (default: in-memory) |
+| `--db` | Database name (default: default) |
+| `--dialect, -t` | SQL dialect: `mysql` or `pg` (default: `mysql`) |
+
+### bench
+
+| Option | Description |
+| --- | --- |
+| `--rows` | Number of rows to insert (default 10000); `--n` is a compatible alias of `--rows` |
+| `--iterations` | Number of query rounds (default 100) |
+| `--data-dir, -d` | Data directory (default :memory:) |
+| `--json` | Output as JSON |
 
 ## export / import — data migration
 
@@ -170,15 +213,44 @@ jsql import data.csv --table users --db ./data/app.json
 ## plugin — plugin registry
 
 ```bash
-jsql plugin list
+jsql plugin list                # alias: jsql plugin ls
 jsql plugin search <keyword>
 jsql plugin install <name>
-jsql plugin uninstall <name>
+jsql plugin uninstall <name>    # alias: jsql plugin remove
 jsql plugin info <name>
 ```
 
+`ls` is an alias of `list`; `remove` is an alias of `uninstall`.
+
 Installed plugins (such as `xql`) are loaded automatically when `new Database()` is called, and you can also
 use `db.use('xql')` in code. These commands access the remote registry and give a clear reason when offline.
+
+## uninstall — remove user data and/or the global package
+
+```bash
+jsql uninstall
+jsql uninstall --yes --keep-data
+jsql uninstall --global
+jsql uninstall --all
+jsql uninstall --dry-run
+jsql remove --json            # alias of uninstall
+```
+
+`jsql uninstall` removes jsql-neo user data (plugins / config / cache) from the local machine; use `--global` to
+also uninstall the global npm package, or `--all` to remove both user data and the global package. `jsql remove` is
+an alias of `jsql uninstall`.
+
+| Option | Description |
+| --- | --- |
+| `--yes, -y` | Skip the confirmation prompt |
+| `--keep-data` | Keep user data (plugins/config/cache) |
+| `--global` | Only uninstall the global npm package |
+| `--all` | Remove user data and the global npm package |
+| `--dry-run` | Show what would be removed without changing anything |
+| `--json` | Output as JSON |
+
+Without `--yes`, a TTY run asks for confirmation; a non-TTY run refuses unless `--dry-run` is given. Exit code 1
+is returned if any target fails to remove.
 
 ## version
 
@@ -186,29 +258,6 @@ use `db.use('xql')` in code. These commands access the remote registry and give 
 jsql version
 # 6.12.0
 ```
-
-## server — background daemon service (start / stop / status)
-
-`jsql server` runs a MySQL-compatible protocol service in the background as a detached child process (with the same multi-protocol sniffing as `serve`), and supports checking status and stopping it.
-
-```bash
-jsql server start --port 3828 --no-auth --data-dir ./srvdata
-# jsql server started (pid 7580, 127.0.0.1:3828, dataDir: .../srvdata). Log: ~/.jsql/server.log
-jsql server status
-# jsql server is running (pid 7580).
-#   127.0.0.1:3828 listening
-jsql server stop
-# jsql server stopped (pid 7580).
-jsql server status
-# jsql server is not running.   (exit code 1)
-```
-
-- Status/log files: `~/.jsql/server.pid` (PID + startup token), `~/.jsql/server.json` (startup config), `~/.jsql/server.log` (child process log).
-- Options: `--port/-p` (default 3306), `--host` (default 127.0.0.1), `--data-dir/-d` (default in-memory),
-  `--auth/-a user:password[:db1,db2]` (repeatable), `--no-auth` (local development only), `--config <json>`.
-- Exit codes: `start` / `stop` return 0 on success; `status` returns 0 when running and 1 when not running (convenient for liveness checks in scripts/CI, with semantics like `systemctl status`);
-  if the action is missing or misspelled (such as `jsql server`, `jsql server reboot`), usage is printed and it exits with 1.
-- The usage shown by `jsql server --help` or in the description is `jsql server <start|stop|status>`.
 
 ## Common options
 
