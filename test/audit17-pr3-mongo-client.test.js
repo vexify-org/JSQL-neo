@@ -141,7 +141,8 @@ async function withServer(label, fn) {
     const ne = await coll.find({ email: { $ne: null } }).toArray();
     assert.deepStrictEqual(ne.map(d => d.name), ['a'], '$ne:null 不应匹配缺失字段文档');
     const eq = await coll.find({ email: null }).toArray();
-    assert.deepStrictEqual(eq.map(d => d.name), ['b'], '$eq:null 仅匹配显式 null');
+    // A21-S6-03：Mongo 标准中 $eq:null 同时匹配显式 null 与字段缺失（b 显式 null、c 缺失）
+    assert.deepStrictEqual(eq.map(d => d.name), ['b', 'c'], '$eq:null 匹配显式 null 与缺失字段');
     const ex = await coll.find({ email: { $exists: true } }).toArray();
     assert.deepStrictEqual(ex.map(d => d.name), ['a', 'b'], '$exists:true 包含显式 null 字段');
   });
