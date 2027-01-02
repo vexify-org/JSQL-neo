@@ -1,7 +1,7 @@
 /* audit13 pr04 回归测试：audit13 A/06、A/07、F/04、F/05、F/07（错误码归码与错误定位）
  * 经真实 socket / mysql2 驱动断言外部可观测的 code / errno / sqlState / sqlMessage：
  *   A/06 非法日期错误报文回贴被拒值（不再把列名填进值占位符）；
- *   A/07 未开多语句时堆叠语句归 1064 / 42000，不再兜底 1105 / HY000；
+ *   A/07 未开多语句时堆叠语句归 1172（ER_MULTI_STATEMENTS_DISABLED），不再兜底 1105 / HY000；
  *   F/04 SELECT/WHERE 缺列归 1054，MySQL 方言 Unknown column '<col>' in '<table>'；
  *   F/05 批处理第 N 条失败带序号与片段；缺表带库限定；跨库 JOIN 归 1235 / 0A000；
  *   F/07 超 maxConnections 握手前回 1040，不再静默断成 PROTOCOL_CONNECTION_LOST。
@@ -85,15 +85,15 @@ function expectErr(e, { errno, sqlState, code, messageRe }) {
     }
   });
 
-  // ---------- A/07：堆叠语句归 1064 / 42000，不再 1105 / HY000 ----------
-  await t('audit13 A/07 未开多语句拦截堆叠语句回 1064 / 42000', async () => {
+  // ---------- A/07：堆叠语句归 1172（ER_MULTI_STATEMENTS_DISABLED），不再 1105 / HY000 ----------
+  await t('audit13 A/07 未开多语句拦截堆叠语句回 1172', async () => {
     const srv = await listenServer();
     try {
       const c = await mysql.createConnection({ host: '127.0.0.1', port: srv.address.port, user: 'root' });
       let e = null;
       try { await c.query('SELECT 1; SELECT 2'); } catch (err) { e = err; }
       assert(e, '堆叠语句应被拒绝');
-      expectErr(e, { errno: 1064, sqlState: '42000', code: 'ER_PARSE_ERROR', messageRe: /too many statements \(2 > 1\)/ });
+      expectErr(e, { errno: 1172, sqlState: 'HY000', messageRe: /too many statements \(2 > 1\)/ });
       const [r] = await c.query('SELECT 1 AS x');
       assert.strictEqual(r[0].x, 1);
       await c.end();

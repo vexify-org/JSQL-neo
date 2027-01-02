@@ -11,6 +11,7 @@ declare namespace JSQLNeo {
     | 'boolean'
     | 'date' | 'datetime' | 'timestamp'
     | 'object' | 'json' | 'array'
+    | 'vector'
     | 'any' | 'binary';
 
   export interface FieldDef {
@@ -24,6 +25,10 @@ declare namespace JSQLNeo {
     maxLength?: number;
     min?: number;
     max?: number;
+    /** 向量列维度（`type === 'vector'` 时必填），兼容 dimension / dim 别名。 */
+    vectorDim?: number;
+    dimension?: number;
+    dim?: number;
     default?: unknown;
     check?: string;
     ref?: string;
@@ -95,10 +100,16 @@ declare namespace JSQLNeo {
   }
 
   export class JSQL {
-    constructor(opts?: JSQLOptions);
+    constructor(opts?: JSQLOptions | string);
     use(plugin: JSQLPlugin | string | ((db: JSQL) => void), opts?: Record<string, unknown>): this;
     on(event: JSQLHook, fn: (...args: any[]) => unknown): this;
     onEvent(fn: (event: string, data: unknown) => void): this;
+    /** 广播事件给已注册的事件监听器 */
+    emit(eventName: string, data?: unknown): this;
+    /** 主动触发一个钩子（含插件自定义钩子） */
+    runHook(hookName: string, ...args: any[]): unknown;
+    /** 取插件对外暴露的 API（由 plugin.api 声明） */
+    plugin(name: string): unknown;
     start(): Promise<void>;
     stop(): Promise<void>;
     flush(): Promise<void>;
@@ -113,6 +124,10 @@ declare namespace JSQLNeo {
     findByIds(table: string, ids: Array<number | string>): Promise<Row[] | null>;
     find(table: string, filter?: Record<string, unknown>, opts?: FindOptions): Promise<Row[]>;
     count(table: string): Promise<number>;
+    /** HTTP 客户端：枚举数据目录下的数据库（对应 GET /api/databases）。 */
+    listDatabases(): Promise<Array<{ name: string; tables: number }>>;
+    /** HTTP 客户端：枚举指定库的表（对应 GET /api/tables）。 */
+    listTables(db?: string): Promise<{ tables: Array<{ name: string; count: number }> }>;
     updateById(table: string, id: number | string, data: Record<string, unknown>): Promise<WriteResult>;
     updateByIds(table: string, entries: Array<[number | string, Record<string, unknown>]>): Promise<unknown>;
     removeById(table: string, id: number | string): Promise<WriteResult>;
@@ -133,11 +148,36 @@ declare namespace JSQLNeo {
     stats(): Promise<{ tables: number; totalRows: number; tableStats: Record<string, unknown>; engine: string }>;
     /** 事务入口别名（等价 beginTransaction） */
     begin(): Promise<unknown>;
+    /** 事务入口别名（等价 beginTx） */
+    beginTransaction(): Promise<unknown>;
+    /** 事务入口别名（返回事务 id） */
+    beginTx(): Promise<unknown>;
+    /** 提交当前事务 */
+    commit(): Promise<unknown>;
+    /** 提交指定事务 */
+    commitTx(txId?: number | string): Promise<boolean>;
+    /** 回滚当前事务 */
+    rollback(): Promise<unknown>;
+    /** 回滚指定事务 */
+    rollbackTx(txId?: number | string): Promise<boolean>;
+    /** 调度一次缓冲刷写（WASM 引擎为 no-op，纯 JS / 磁盘引擎落地为后台刷盘） */
+    scheduleFlush(): void;
     /** 保存点（仅 Database 引擎真正支持；wasm/native 调用会抛 ER_NOT_SUPPORTED） */
     savepoint(name: string): void;
     rollbackTo(name: string): void;
     releaseSavepoint(name: string): void;
     listSavepoints(): string[];
+
+    /** S12-06：列式聚合（SUM/AVG/MIN/MAX/COUNT），各引擎对称暴露。 */
+    aggregate(table: string, op: string, field: string): Promise<any>;
+    /** S12-07：会话内索引定义登记（能力对齐，不承诺索引加速）。 */
+    createIndex(table: string, columns: string | string[], opts?: { unique?: boolean; name?: string }): Promise<{ table: string; columns: string[]; name: string }>;
+    dropIndex(table: string, name: string): Promise<{ dropped: boolean }>;
+
+    /** S12-14：事务状态自省。 */
+    inTransaction(): boolean;
+    hasActiveTx(): boolean;
+    getTransactionState(): { active: boolean; readOnly: boolean; failed: boolean; isolation: string | null; lastError: string | null; savepoints: string[] };
     hasTable(name: string): Promise<boolean>;
     getTables(): Promise<string[]>;
     getTableSchema(name: string): Promise<Schema | null>;
@@ -196,11 +236,19 @@ declare namespace JSQLNeo {
     defaultDatabase?: string;
     noAuth?: boolean;
     auth?: Record<string, string>;
+    /** 单用户认证用户名（与 auth 二选一） */
+    user?: string;
+    /** 单用户认证密码（与 auth 二选一） */
+    password?: string;
     allowComments?: boolean;
     safety?: boolean;
     maxConnections?: number;
     handshakeTimeout?: number;
     maxAuthFails?: number;
+    /** 空闲连接超时 ms（默认 300000） */
+    idleTimeout?: number;
+    /** 单包最大字节数（默认 1 MiB） */
+    maxPacketSize?: number;
   }
 
   export class MysqlServer {
@@ -221,6 +269,18 @@ declare namespace JSQLNeo {
     password?: string | null;
     dataDir?: string | null;
     onQuery?: (cmd: string, args: string[]) => void;
+    /** 多用户认证映射（用户名 → 密码 / 凭据对象） */
+    auth?: Record<string, unknown>;
+    /** 跳过认证（默认 false） */
+    noAuth?: boolean;
+    /** 逻辑库数量（默认 16，1–1024） */
+    databases?: number;
+    /** 单条命令缓冲区最大字节数（默认 64 MiB） */
+    maxBufferSize?: number;
+    /** 单条 bulk 字符串最大长度（默认 64 MiB） */
+    maxBulkLength?: number;
+    /** 单条 multi-bulk 元素数上限（默认 1024） */
+    maxMultiBulkLength?: number;
   }
 
   export class RedisServer {
@@ -266,7 +326,13 @@ declare namespace JSQLNeo {
   export interface MigrateTools {
     normalizeSchema(schema: Record<string, unknown>): Record<string, unknown>;
     parseCSV(text: string): string[][];
+    /** 惰性逐行解析 CSV，返回行数组生成器 */
+    parseCSVStream(text: string, opts?: Record<string, unknown>): Generator<string[][], void, unknown>;
     toCSV(rows: Record<string, unknown>[], columns?: string[]): string;
+    /** 把单行记录序列化为 CSV 文本片段 */
+    csvLine(row: Record<string, unknown> | unknown[], columns: string[]): string;
+    /** 分页遍历整表，逐批回调行，返回写入/遍历总行数 */
+    iterateTable(engine: unknown, table: string, opts?: { chunkSize?: number; maxRows?: number }, onRows?: (rows: Record<string, unknown>[]) => void | Promise<void>): Promise<number>;
     /** 异步：返回 Promise，调用方必须 await。 */
     exportTableToJSON(db: unknown, table: string): Promise<{ table: string; schema: unknown; rows: unknown[] }>;
     /** 异步：返回 Promise，调用方必须 await。 */
@@ -418,6 +484,12 @@ declare namespace JSQLNeo {
     isolationLevel?: 'READ_COMMITTED' | 'REPEATABLE_READ';
     slowQueryThreshold?: number;
     fileLock?: boolean;
+    /** JSON 快照是否格式化（默认 true，仅旧文件模式） */
+    pretty?: boolean;
+    /** 单表保留的版本快照条数（默认 50） */
+    maxVersions?: number;
+    /** 是否自动加载模块插件（默认 true） */
+    modules?: boolean;
   }
 
   export interface DatastoreOptions {
@@ -459,10 +531,10 @@ declare namespace JSQLNeo {
     delete(table: string, filter: Record<string, unknown>, options?: Record<string, unknown>): Promise<number>;
     truncate(table: string): number;
     count(table: string): Promise<number>;
-    getTables(): Promise<string[]>;
+    getTables(): string[];
     dropTable(name: string): Promise<void>;
     renameTable(oldName: string, newName: string): Promise<void>;
-    getTableSchema(name: string): Promise<Schema | null>;
+    getTableSchema(name: string): Schema | null;
     /** 写入当前数据目录快照（同步）。 */
     save(): void;
     backup(filePath: string, options?: Record<string, unknown>): unknown;

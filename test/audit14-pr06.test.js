@@ -50,10 +50,11 @@ const SCHEMA = {
   });
 
   // ------------------------------------------------------------
-  // B-05 WASM / NATIVE：省略列落 NULL，不回填 0 / false / ""
+  // B-05 WASM / NATIVE：省略列与纯 JS 行形状一致——缺省列不出现在行内
+  // （audit22 S12-15 对齐：不再把缺省列回填为 null/0/false/""）
   // ------------------------------------------------------------
   for (const [label, rel] of [['WASM', ['lib', 'wasm_client']], ['NATIVE', ['lib', 'native_client']]]) {
-    await t(`B-05 ${label} 省略列读回 null，不回填 0/false/""`, async () => {
+    await t(`B-05 ${label} 省略列不回填 null/0/false/""，行内不出现该键`, async () => {
       let mod;
       try { mod = require(path.join(ROOT, ...rel)); }
       catch (e) { console.log(`  (skip: ${label} 绑定层不可用: ${e.message})`); return; }
@@ -63,8 +64,8 @@ const SCHEMA = {
       await db.insert('u', { text: 'only-text' });
       const row = (await db.find('u', {}))[0];
       assert.strictEqual(row.text, 'only-text');
-      assert.strictEqual(row.num, null, `num 应为 NULL，实际 ${JSON.stringify(row)}`);
-      assert.strictEqual(row.flag, null, `flag 应为 NULL，实际 ${JSON.stringify(row)}`);
+      assert.ok(!('num' in row), `num 省略列不应出现在行内: ${JSON.stringify(row)}`);
+      assert.ok(!('flag' in row), `flag 省略列不应出现在行内: ${JSON.stringify(row)}`);
       if (typeof db.stop === 'function') await db.stop();
     });
   }

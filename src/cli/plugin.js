@@ -15,7 +15,9 @@ const { execFileSync } = require('child_process');
 const { isOffline, offlineError } = require('../../lib/network-policy');
 
 const REGISTRY_BASE = 'https://registry-beta.vexify.top';
-const PLUGIN_DIR = path.join(os.homedir(), '.jsql', 'plugins');
+// A22-S8-15：插件安装/清单/卸载目录必须与 uninstaller 清理目标同一口径——
+// 优先读 JSQL_PLUGIN_DIR 环境变量，未覆盖时回落默认 ~/.jsql/plugins。
+const PLUGIN_DIR = process.env.JSQL_PLUGIN_DIR || path.join(os.homedir(), '.jsql', 'plugins');
 const MAX_ARCHIVE_BYTES = 50 * 1024 * 1024;
 const MAX_ARCHIVE_ENTRIES = 10000;
 // #538：registry fetch 必须有超时，避免远端挂起时 CLI 永久卡住。
@@ -141,7 +143,19 @@ async function listPlugins(opts = {}) {
   if (opts.order) params.order = opts.order;
   if (opts.page) params.page = opts.page;
   if (opts.limit) params.limit = opts.limit;
-  return apiRequest('plugins', params);
+  let plugins = await apiRequest('plugins', params);
+  // A22-S8-01/02：registry 尚未在服务端消费 category / limit 时，CLI 本地兜底
+  // 过滤与截断，避免把全量混类目录原样返回，使 --category / --limit 失效。
+  if (!Array.isArray(plugins)) plugins = plugins && plugins.results ? plugins.results : [];
+  if (opts.category != null && opts.category !== '') {
+    const cat = String(opts.category).toLowerCase();
+    plugins = plugins.filter((p) => String((p && p.category) || '').toLowerCase() === cat);
+  }
+  if (opts.limit != null) {
+    const limit = Number(opts.limit);
+    if (Number.isInteger(limit) && limit >= 0) plugins = plugins.slice(0, limit);
+  }
+  return plugins;
 }
 
 /** 搜索插件（q 参数必填） */

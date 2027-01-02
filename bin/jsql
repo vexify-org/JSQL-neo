@@ -139,10 +139,27 @@ function suggestFlag(name, allowed) {
   return best && best.d <= Math.max(2, Math.floor(norm.length / 3)) ? best.cand : null;
 }
 
+// A22-S8-06：旗标识别只认 `--长旗标` 或 `-<字母>短旗标`；负整数字面量（如 -1、-3.5）
+// 是取值而不是旗标，不能被未知旗标闸截获，否则计数/端口校验收不到原始取值。
+function isFlagToken(a) {
+  if (a.startsWith('--')) return true;
+  if (a.startsWith('-') && a.length > 1 && /^[A-Za-z]/.test(a.slice(1, 2))) return true;
+  return false;
+}
+
+// A22-S8-05：校验位置参数个数。超出命令声明的尾随 token 必须报错退出，
+// 不能被静默丢弃后照常执行。
+function rejectExtraPositionals(argv, max, usage) {
+  const extra = (argv && argv._ || []).slice(max);
+  if (extra.length) {
+    throw new Error(`Unexpected argument(s): ${extra.map((a) => `'${a}'`).join(', ')}. Usage: ${usage}`);
+  }
+}
+
 function rejectUnknownFlags(declared) {
   const allowed = new Set(declared);
   for (const a of RAW_ARGV) {
-    if (!/^--?[^=]+/.test(a)) continue;
+    if (!isFlagToken(a)) continue;
     const name = a.startsWith('--') ? a.slice(2).split('=')[0] : a.slice(1);
     if (!allowed.has(name)) {
       const hint = suggestFlag(name, allowed);
@@ -152,6 +169,8 @@ function rejectUnknownFlags(declared) {
 }
 
 // #683：把底层 listen errno 翻译成面向用户的中文提示，指明 --port 参数与处置建议。
+// A22-S8-11：主机名解析失败（ENOTFOUND / EAI_NONAME 等）归因到 --host，
+// 不再套用 --port 的端口范围建议。
 function formatListenError(err, flag) {
   const code = err && err.code;
   const port = err && err.port != null ? err.port : '';
@@ -160,6 +179,9 @@ function formatListenError(err, flag) {
   }
   if (code === 'EACCES') {
     return `--${flag} 端口 ${port} 无监听权限（EACCES）。请换一个大于 1024 的空闲端口。`;
+  }
+  if (code === 'ENOTFOUND' || code === 'EAI_NONAME' || code === 'EAI_AGAIN' || code === 'EAI_FAIL') {
+    return `--host 监听地址无法解析（${err && err.message}）。请检查 --host 取值（本机地址或可解析主机名），或使用 127.0.0.1。`;
   }
   return `--${flag} 监听失败（${err && err.message}）。请检查 --${flag} 取值（0–65535），或更换一个空闲端口。`;
 }
@@ -248,6 +270,8 @@ async function uninstallHandler(argv) {
   const fail = (e) => { console.error(`Error: ${e.message}`); process.exitCode = 1; };
   try {
     rejectUnknownFlags(['yes', 'y', 'keep-data', 'global', 'all', 'dry-run', 'json', 'help', 'h']);
+    // A22-S8-05：uninstall 不接受位置参数，尾随 token 直接拒绝。
+    rejectExtraPositionals(argv, 0, 'jsql uninstall [--yes] [--keep-data] [--global] [--all] [--dry-run] [--json]');
     const yes = argv.yes === true || argv.y === true;
     const dryRun = argv['dry-run'] === true;
     const doGlobal = argv.global === true || argv.all === true;
@@ -255,7 +279,12 @@ async function uninstallHandler(argv) {
     const doData = !keepData;
 
     if (!doData && !doGlobal) {
-      console.log('Nothing to do (data kept, global package not requested).');
+      // A22-S8-04：--json 契约必须贯穿所有分支，无操作也输出结构化 JSON。
+      if (argv.json) {
+        console.log(JSON.stringify({ data: null, global: false, dryRun, noop: true, message: 'Nothing to do (data kept, global package not requested).' }));
+      } else {
+        console.log('Nothing to do (data kept, global package not requested).');
+      }
       return;
     }
 
@@ -265,7 +294,17 @@ async function uninstallHandler(argv) {
 
     if (!dryRun) {
       if (doData && existing.length === 0 && !doGlobal) {
-        console.log('No jsql user data found. Nothing to remove.');
+        if (argv.json) {
+          console.log(JSON.stringify({
+            data: { removed: [], skipped: targets.map((t) => t.path), failed: [] },
+            global: null,
+            dryRun,
+            noData: true,
+            message: 'No jsql user data found. Nothing to remove.',
+          }));
+        } else {
+          console.log('No jsql user data found. Nothing to remove.');
+        }
         return;
       }
       if (!yes) {
@@ -360,6 +399,12 @@ const cli = (yaggs || require('./yaggs-fallback').buildYaggsFallback(_pkg))({
 
     try {
       rejectUnknownFlags(['address', 'a', 'json', 'help', 'h']);
+      // A22-S8-05：list/ls 只接受动作名，其余子命令接受「动作 + 模块名」；
+      // 多余尾随 token 直接拒绝，不静默丢弃。
+      const maxPos = (action === 'list' || action === 'ls') ? 1 : 2;
+      if (rawPos.length > maxPos) {
+        throw new Error(`Unexpected argument: '${rawPos[maxPos]}'. Usage: jsql mod <add|enable|disable|remove|list> [name]`);
+      }
       switch (action) {
         case 'add': {
           const address = stringOption(argv, 'address');
@@ -413,9 +458,16 @@ const cli = (yaggs || require('./yaggs-fallback').buildYaggsFallback(_pkg))({
   }, async (argv) => {
     const table = argv._[0];
     const outFile = argv._[1];
-    const fail = (e) => { console.error(`Error: ${e.message}`); process.exitCode = 1; };
+    // A22-S8-12：--json 失败分支同样输出结构化结果，错误文本仅作 stderr 补充。
+    const fail = (e) => {
+      if (argv.json) console.log(JSON.stringify({ ok: false, error: e.message, code: e.code || null, table, file: outFile }));
+      console.error(`Error: ${e.message}`);
+      process.exitCode = 1;
+    };
     try {
       rejectUnknownFlags(['db', 'json', 'help', 'h']);
+      // A22-S8-05：export 恰好接受 <table> <file> 两个位置参数。
+      if ((argv._ || []).length > 2) throw new Error(`Unexpected argument: '${argv._[2]}'. Usage: jsql export <table> <file.json|csv> [--db <path>]`);
       if (!table || !outFile) throw new Error('Usage: jsql export <table> <file.json|csv> [--db <path>]');
       // 显式传入的 --db 路径不存在时，要报「库文件未找到」并带路径，
       // 不能落到导出层的 "Table does not exist"，把用户引向查表而不是查 --db。
@@ -445,9 +497,16 @@ const cli = (yaggs || require('./yaggs-fallback').buildYaggsFallback(_pkg))({
     sub.option('json', { type: 'boolean', description: 'Output metadata as JSON' });
   }, async (argv) => {
     const file = argv._[0];
-    const fail = (e) => { console.error(`Error: ${e.message}`); process.exitCode = 1; };
+    // A22-S8-12：--json 失败分支同样输出结构化结果，错误文本仅作 stderr 补充。
+    const fail = (e) => {
+      if (argv.json) console.log(JSON.stringify({ ok: false, error: e.message, code: e.code || null, file }));
+      console.error(`Error: ${e.message}`);
+      process.exitCode = 1;
+    };
     try {
       rejectUnknownFlags(['db', 'table', 'strict', 'overwrite', 'json', 'help', 'h']);
+      // A22-S8-05：import 只接受一个位置参数（导入文件）。
+      if ((argv._ || []).length > 1) throw new Error(`Unexpected argument: '${argv._[1]}'. Usage: jsql import <file.sql|.json|.csv> [--db <path>] [--table <name>]`);
       if (!file) throw new Error('Usage: jsql import <file.sql|.json|.csv> [--db <path>] [--table <name>]');
       const dbOpt = stringOption(argv, 'db');
       const tableOpt = stringOption(argv, 'table');
@@ -684,6 +743,8 @@ const cli = (yaggs || require('./yaggs-fallback').buildYaggsFallback(_pkg))({
     sub.option('json', { type: 'boolean', description: 'Output as JSON' });
   }, async (argv) => {
     rejectUnknownFlags(['n', 'rows', 'iterations', 'data-dir', 'd', 'json', 'help', 'h']);
+    // A22-S8-05：bench 不接受位置参数，尾随 token 直接拒绝。
+    rejectExtraPositionals(argv, 0, 'jsql bench [--rows <n>] [--iterations <n>] [--data-dir <dir>] [--json]');
     // #188：回退解析器不做类型强转，数值选项在这里归一。
     // 显式传 0 是合法行数（空库基准），不能用 `|| 10000` 把 0 当缺省值回退。
     // audit11 E/01：--rows 控制插入行数、--iterations 控制查询轮数；
@@ -868,7 +929,18 @@ const cli = (yaggs || require('./yaggs-fallback').buildYaggsFallback(_pkg))({
     const arg = pos[1] !== undefined ? pos[1] : argv._[1];
     const useJson = !!argv.json;
 
-    const fail = (e) => { console.error(`Error: ${e.message}`); process.exitCode = 1; };
+    // A22-S8-13：--json 契约贯穿失败路径：离线/联网失败也在 stdout 输出
+    // 结构化结果，错误文本仅作 stderr 补充。
+    const fail = (e) => {
+      if (useJson) {
+        let offline = false;
+        try { offline = require('../lib/network-policy').isOffline(); } catch (_) { /* 策略读取失败不影响输出 */ }
+        console.log(JSON.stringify({ ok: false, error: e.message, offline, code: e.code || null }));
+      } else {
+        console.error(`Error: ${e.message}`);
+      }
+      process.exitCode = 1;
+    };
     const out = (obj) => {
       if (obj === undefined) return;
       if (useJson) console.log(JSON.stringify(obj, null, 2));
@@ -959,6 +1031,13 @@ const cli = (yaggs || require('./yaggs-fallback').buildYaggsFallback(_pkg))({
     catch (e) { console.error(`Error: ${e.message}`); process.exit(1); return; }
     const action = argv._[0] || 'status';
     const pi = require('../postinstall.js');
+    // A22-S8-05：native 只接受子命令名，尾随 token 直接拒绝。
+    const extraNative = (argv._ || []).slice(1);
+    if (extraNative.length) {
+      console.error(`Unexpected argument: '${extraNative[0]}'. Usage: jsql native <status|refresh|verify>`);
+      process.exitCode = 1;
+      return;
+    }
     if (action === 'verify') {
       // 内容级：重算 .node 的 SHA256 与安装记录比对，status 只看 tag 发现不了替换/损坏
       const r = pi.verifyNative();
@@ -983,8 +1062,24 @@ const cli = (yaggs || require('./yaggs-fallback').buildYaggsFallback(_pkg))({
       return;
     }
     if (action === 'refresh') {
-      await pi.ensureNativeNode();
-      process.exitCode = pi.nativeStatus();
+      // A22-S8-14：refresh 是唯一遗漏 --json 的 native 子命令；与 status/verify
+      // 同口径，JSON 下输出结构化状态对象，人读纯文本仅用于非 JSON 路径。
+      // --json 时把 ensureNativeNode 的进度日志改道 stderr，保持 stdout 纯 JSON。
+      if (argv.json) {
+        const origLog = console.log;
+        console.log = (...args) => console.warn(...args);
+        try {
+          await pi.ensureNativeNode();
+        } finally {
+          console.log = origLog;
+        }
+        const r = pi.statusNative();
+        console.log(JSON.stringify(r, null, 2));
+        process.exitCode = r.state === 'OK' ? 0 : 1;
+      } else {
+        await pi.ensureNativeNode();
+        process.exitCode = pi.nativeStatus();
+      }
       return;
     }
     console.error(`Unknown native action: ${action}. Usage: jsql native <status|refresh|verify>`);
@@ -998,7 +1093,7 @@ const cli = (yaggs || require('./yaggs-fallback').buildYaggsFallback(_pkg))({
   .command('server', 'Run the multi-protocol server (MySQL/PostgreSQL/MongoDB/Redis) in background: jsql server <start|stop|status>', (sub) => {
     sub.option('port', { alias: ['p'], type: 'number', description: 'Listen port (default 3306)' });
     sub.option('host', { type: 'string', description: 'Listen host (default 127.0.0.1)' });
-    sub.option('data-dir', { type: 'string', description: 'Directory to store databases (default in-memory)' });
+    sub.option('data-dir', { alias: ['d'], type: 'string', description: 'Directory to store databases (default in-memory)' });
     sub.option('auth', { alias: ['a'], type: 'string', description: 'User credential: user:password[:db1,db2] (repeatable)' });
     sub.option('config', { type: 'string', description: 'Path to config file (JSON)' });
     sub.option('no-auth', { type: 'boolean', description: 'Allow connections without authentication (local dev only)' });
@@ -1065,7 +1160,9 @@ const cli = (yaggs || require('./yaggs-fallback').buildYaggsFallback(_pkg))({
               console.log(msg);
               // audit14 pr07：对标 systemctl status，未运行应返回非零退出码，
               // 编排/CI 才能用 $? 判断存活，而不是去解析文案。
-              if (/not running/.test(msg)) process.exitCode = 1;
+              // A22-S8-07：进程存活但端口 NOT responding、或配置非法同样属不健康
+              // 状态，必须与「未运行」一样置非零退出码。
+              if (/not running|NOT responding|config invalid/i.test(msg)) process.exitCode = 1;
             },
             (err) => fail(err)
           );
@@ -1087,7 +1184,9 @@ const cli = (yaggs || require('./yaggs-fallback').buildYaggsFallback(_pkg))({
 
 // audit14 C-02：真实 yaggs 解析器对未注册子命令 / 未知长旗标静默放行、退出码恒 0；
 // 分发前回查命令注册表与各命令 builder 声明的旗标，未匹配则报错并以非 0 退出。
-(function rejectUnknownArgs() {
+// 仅在作为可执行 CLI 直接运行时执行；被 `require('jsql-neo/cli')` 引入时不按宿主
+// argv 触发未知命令拦截 / 命令分发（无副作用库模块口径）。
+if (require.main === module) (function rejectUnknownArgs() {
   const parser = cli.parser;
   if (!parser || !parser.commands) return; // 降级 shim 自身已做未知命令拦截
   const known = new Set(Object.keys(parser.commands));
@@ -1126,9 +1225,11 @@ const cli = (yaggs || require('./yaggs-fallback').buildYaggsFallback(_pkg))({
   }
 })();
 
-// 无命令、无旗标（裸 `jsql`）时不静默退出：转走 `--help` 帮助路径，与 `jsql --help` 口径一致。
-const argvToRun = RAW_ARGV.length === 0 ? ['--help'] : process.argv.slice(2);
-cli.run(argvToRun).catch(e => {
-  console.error(`Error: ${e.message}`);
-  process.exitCode = 1;
-});
+if (require.main === module) {
+  // 无命令、无旗标（裸 `jsql`）时不静默退出：转走 `--help` 帮助路径，与 `jsql --help` 口径一致。
+  const argvToRun = RAW_ARGV.length === 0 ? ['--help'] : process.argv.slice(2);
+  cli.run(argvToRun).catch(e => {
+    console.error(`Error: ${e.message}`);
+    process.exitCode = 1;
+  });
+}

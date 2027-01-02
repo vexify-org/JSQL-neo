@@ -11,6 +11,7 @@
  * await db.stop();
  */
 
+const path = require('path');
 const WasmClient = require('./lib/wasm_client');
 const NativeClient = require('./lib/native_client');
 const { Plugin, definePlugin, HOOKS } = require('./lib/plugin');
@@ -135,11 +136,18 @@ function injectMySQLCompat(mod) {
 // 转交该实现；其余情况仍走原 WASM/JS 引擎，不统一两套引擎。
 function JSQL(opts) {
     const o = (typeof opts === 'string') ? { path: opts } : (opts || {});
-    const wantDisk = !!o.path && o.path !== ':memory:' && (o.mode || 'disk') !== 'memory';
-    if (wantDisk && NativeClient._DiskFallbackJSQL) {
-        return new NativeClient._DiskFallbackJSQL(opts);
+    // JSQLOptions 声明的 dataDir / persistence / dbName 此前被静默忽略：
+    // 映射到既有磁盘回退引擎路径（dataDir/dbName → 落盘目录，persistence !== false 时生效）。
+    let diskPath = o.path;
+    if (!diskPath && o.dataDir && o.persistence !== false) {
+        diskPath = path.join(o.dataDir, o.dbName || 'jsql');
     }
-    return new WasmClient.JSQL(opts);
+    const wantDisk = !!diskPath && diskPath !== ':memory:' && (o.mode || 'disk') !== 'memory';
+    const normalized = wantDisk ? Object.assign({}, o, { path: diskPath }) : o;
+    if (wantDisk && NativeClient._DiskFallbackJSQL) {
+        return new NativeClient._DiskFallbackJSQL(normalized);
+    }
+    return new WasmClient.JSQL(normalized);
 }
 // 保留原型引用习惯（instanceof 链与原 WASM 实现一致）
 JSQL.prototype = WasmClient.JSQL.prototype;
@@ -181,6 +189,8 @@ const _exports = {
     Datastore,
     createConnection: mysqlCompat.createConnection,
     createPool: mysqlCompat.createPool,
+    Connection: mysqlCompat.Connection,
+    Pool: mysqlCompat.Pool,
     mysql: mysqlCompat,
     mysql2: mysqlCompat,
     enableMySQLCompat,
@@ -253,6 +263,8 @@ module.exports.splitStatements = _exports.splitStatements;
 module.exports.Datastore = _exports.Datastore;
 module.exports.createConnection = _exports.createConnection;
 module.exports.createPool = _exports.createPool;
+module.exports.Connection = _exports.Connection;
+module.exports.Pool = _exports.Pool;
 module.exports.mysql = _exports.mysql;
 module.exports.mysql2 = _exports.mysql2;
 module.exports.enableMySQLCompat = _exports.enableMySQLCompat;

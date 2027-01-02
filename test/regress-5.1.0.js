@@ -234,7 +234,8 @@ function respClient(port) {
     r = await fetch('http://127.0.0.1:' + p2 + '/api/databases', { headers: { Origin: 'http://evil.example' } });
     ok('webui missing bearer returns 401', r.status === 401);
     r = await fetch('http://127.0.0.1:' + p2 + '/api/databases', { headers: { Origin: 'http://good.example', Authorization: 'Bearer tok' } });
-    ok('webui auth echoes origin', r.status === 200 && r.headers.get('access-control-allow-origin') === 'http://good.example', { status: r.status, acao: r.headers.get('access-control-allow-origin') });
+    // A22-S15-03：未显式配置 allowOrigin 时即使令牌有效也不回显第三方 Origin。
+    ok('webui auth does not echo unconfigured origin', r.status === 200 && r.headers.get('access-control-allow-origin') === null, { status: r.status, acao: r.headers.get('access-control-allow-origin') });
     await w2.stop();
 
     const p3 = await freePort();

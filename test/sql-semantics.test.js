@@ -140,7 +140,7 @@ const eq = (a, b) => JSON.stringify(a) === JSON.stringify(b);
     await rows('SELECT s FROM h8_58'));
   ok('X\'..\' 可用于等值比较',
     eq(await rows("SELECT s FROM h8_58 WHERE s = X'68656c6c6f'"), [['hello']]));
-  ok('0x.. 仍是十六进制整数（未被一并禁掉）', await one('SELECT 0x3F') === 63);
+  ok('0x.. 与 X\'.. 同为二进制串（MySQL 口径）', await one('SELECT 0x4142') === 'AB');
 
   // H8-59：ALTER TABLE ... DROP COLUMN 是标准迁移 DDL，默认安全模式不应拦截
   const dbGuard = new Database(':memory:');
