@@ -113,6 +113,10 @@ declare namespace JSQLNeo {
     findByIds(table: string, ids: Array<number | string>): Promise<Row[] | null>;
     find(table: string, filter?: Record<string, unknown>, opts?: FindOptions): Promise<Row[]>;
     count(table: string): Promise<number>;
+    /** HTTP 客户端：枚举数据目录下的数据库（对应 GET /api/databases）。 */
+    listDatabases(): Promise<Array<{ name: string; tables: number }>>;
+    /** HTTP 客户端：枚举指定库的表（对应 GET /api/tables）。 */
+    listTables(db?: string): Promise<{ tables: Array<{ name: string; count: number }> }>;
     updateById(table: string, id: number | string, data: Record<string, unknown>): Promise<WriteResult>;
     updateByIds(table: string, entries: Array<[number | string, Record<string, unknown>]>): Promise<unknown>;
     removeById(table: string, id: number | string): Promise<WriteResult>;
