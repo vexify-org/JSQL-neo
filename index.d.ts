@@ -149,6 +149,16 @@ declare namespace JSQLNeo {
     query(sql: string, paramsOrOpts?: unknown[] | Record<string, unknown>, opts?: Record<string, unknown>): Promise<any>;
     exists(table: string, filter?: Record<string, unknown>): Promise<boolean>;
     prepare(sql: string): PreparedStatement;
+    /** 会话内登记索引定义（WASM memory 引擎无实际索引结构，仅记录定义）。 */
+    createIndex(table: string, columns: string | string[], opts?: Record<string, unknown>): Promise<unknown>;
+    /** 删除 createIndex 登记的会话内索引定义。 */
+    dropIndex(table: string, name: string): Promise<unknown>;
+    /** 按主键批量取行，返回未做 schema 还原的原始行。 */
+    findByIdsRaw(table: string, ids: Array<number | string>): Row[];
+    /** 历次 flush 失败的坏行记录（不回写 buffer）。 */
+    lastFlushErrors(): unknown[];
+    /** 向量检索（v6.12）：按 `column` 到 `query` 的距离升序返回命中行。 */
+    vectorSearch(tableName: string, column: string, query: string | number[], options?: { k?: number; metric?: 'cosine' | 'l2' | 'inner'; filter?: Record<string, unknown> }): Promise<Array<{ row: Record<string, unknown>; distance: number }>>;
 
     // ── xql 插件（db.use('xql') 后可用）─────────────────────
     /** 用 XQL 查询（自动加载源表）。opts.table 可显式指定数据源。 */
@@ -218,6 +228,9 @@ declare namespace JSQLNeo {
     listen(): this;
     stop(): void;
     execute(cmd: string, args: string[]): string | number | string[] | null | 'OK' | 'PONG';
+    /** RDB 快照文件路径（纯内存模式返回 null）。 */
+    snapshotPath(): string | null;
+    readonly address: { port: number; address: string; family: string } | null;
   }
 
   export function createRedisServer(options?: RedisServerOptions): RedisServer;
@@ -432,6 +445,10 @@ declare namespace JSQLNeo {
     /** 按条件删除，运行时返回 `{ ok, count }`。 */
     removeWhere(table: string, filter: Record<string, unknown>): Promise<{ ok: boolean; count: number }>;
     removeById(table: string, id: unknown): Promise<WriteResult>;
+    /** 按主键批量更新，返回 { ok, count }。 */
+    updateByIds(table: string, entries: Array<[number | string, Record<string, unknown>]>): Promise<{ ok: boolean; count: number }>;
+    /** 按主键批量删除，返回 { ok, count }。 */
+    removeByIds(table: string, ids: Array<number | string>): Promise<{ ok: boolean; count: number }>;
     /** 按条件硬删除（nedb 语义），返回 { ok, count } */
     remove(table: string, filter: Record<string, unknown>, options?: RemoveOptions): Promise<{ ok: boolean; count: number }>;
     /** 按条件软删除（标记 `_deleted`），默认不可见、可恢复，返回 { ok, count } */
@@ -525,6 +542,8 @@ declare namespace JSQLNeo {
     convertToColumnar(tableName: string): unknown;
     convertToRow(tableName: string): unknown;
     findByIdsRaw(tableName: string, ids: Array<number | string>): Row[];
+    /** 向量检索（v6.12）：按 `column` 到 `query` 的距离升序返回命中行。 */
+    vectorSearch(tableName: string, column: string, query: string | number[], options?: { k?: number; metric?: 'cosine' | 'l2' | 'inner'; filter?: Record<string, unknown> }): Promise<Array<{ row: Record<string, unknown>; distance: number }>>;
   }
 
   export class Table {
@@ -539,6 +558,10 @@ declare namespace JSQLNeo {
     exists(filter?: Record<string, unknown>): boolean;
     updateById(id: number | string, data: Record<string, unknown>): number;
     removeById(id: number | string): number;
+    /** 清空整表，返回删除行数。 */
+    truncate(): number;
+    /** ALTER TABLE ADD COLUMN：position 为 AFTER <col> / FIRST 位置子句。 */
+    addColumn(field: string, definition: FieldDef, position?: string): void;
     count(filter?: Record<string, unknown>): number;
     where(conditions: Record<string, unknown>): unknown;
     update(query: Record<string, unknown>, updates: Record<string, unknown>, opts?: Record<string, unknown>): unknown;
@@ -597,12 +620,18 @@ declare namespace JSQLNeo {
     first(): Row | null;
     exists(): boolean;
     count(): number;
+    /** 按当前过滤条件批量更新，返回更新行数。 */
+    update(updates: Record<string, unknown>): number;
+    /** 按当前过滤条件删除，返回删除行数。 */
+    remove(): number;
     /** 返回等价的 SQL 字符串（调试用）。 */
     toSQL(): string;
   }
 
   export class BTree {
     constructor(order?: number, unique?: boolean);
+    /** 不同键的数量（只读）。 */
+    readonly size: number;
     insert(key: unknown, value: unknown): void;
     search(key: unknown): number[];
     searchMany(keys: unknown[]): number[];
@@ -610,6 +639,16 @@ declare namespace JSQLNeo {
     range(min: unknown, max: unknown): number[];
     greaterThan(min: unknown): number[];
     lessThan(max: unknown): number[];
+    greaterThanEqual(min: unknown): number[];
+    lessThanEqual(max: unknown): number[];
+    /** 删除某键下的某一行；返回是否实际删掉了行。 */
+    remove(key: unknown, rowIndex: number): boolean;
+    /** 全部叶子条目（键 + 行索引数组）。 */
+    entries(): Array<{ key: unknown; value: number[] }>;
+    /** 清空索引。 */
+    clear(): void;
+    /** 从数据行批量重建索引。 */
+    rebuild(rows: unknown[], getKey: (row: unknown) => unknown): void;
   }
 
   export class Cache {
@@ -771,6 +810,7 @@ declare namespace JSQLNeo {
     constructor(options?: Record<string, unknown>);
     listen(cb?: (err?: Error) => void): this;
     close(cb?: () => void): void;
+    readonly address: { port: number; address: string; family: string } | null;
   }
   export function createPgServer(options?: Record<string, unknown>): PgServer;
 
@@ -778,6 +818,7 @@ declare namespace JSQLNeo {
     constructor(options?: Record<string, unknown>);
     listen(cb?: (err?: Error) => void): this;
     close(cb?: () => void): void;
+    readonly address: { port: number; address: string; family: string } | null;
   }
   export function createMongoServer(options?: Record<string, unknown>): MongoServer;
 
@@ -785,13 +826,16 @@ declare namespace JSQLNeo {
     constructor(options?: Record<string, unknown>);
     listen(cb?: (err?: Error) => void): this;
     close(cb?: () => void): void;
+    readonly address: { port: number; address: string; family: string } | null;
   }
   export function createMultiServer(options?: Record<string, unknown>): MultiServer;
 
   export class TUIShell {
     constructor(options?: Record<string, unknown>);
-    start(): Promise<void>;
-    stop(): void;
+    /** 进入交互 / 批处理主循环（批处理模式执行完 stdin 后返回）。 */
+    run(): Promise<void>;
+    /** 兼容占位：TUI 自有进程，无可独立监听的端口。 */
+    listen(): void;
   }
   export function createTUI(options?: Record<string, unknown>): TUIShell;
 
