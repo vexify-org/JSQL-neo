@@ -47,6 +47,7 @@
     "!nativesrc/**/target/",
     "postinstall.js",
     "doc/",
+    "examples/",
     "!doc/demo.mp4",
     "!doc/demo.gif",
     "!doc/demo.cast",

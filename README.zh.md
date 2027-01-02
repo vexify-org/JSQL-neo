@@ -236,6 +236,12 @@ await db.start();
 其中 `offsets` 是相对于 `data` 缓冲区的 UTF-8 **字节**偏移（而非字符偏移）：
 
 ```javascript
+await db.createTable('users', {
+  age: 'integer',
+  score: 'float',
+  name: 'string',
+});
+
 await db.insertColumns('users', {
   age: new Int32Array([30, 25, 41]),
   score: new Float64Array([1.5, 2.25, 3.75]),
