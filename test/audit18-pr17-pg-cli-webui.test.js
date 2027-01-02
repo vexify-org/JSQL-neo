@@ -147,7 +147,7 @@ function httpReq(port, method, urlPath, body) {
     try {
       const dbs = await httpReq(port, 'GET', '/api/databases');
       assert.strictEqual(dbs.status, 200);
-      assert.ok(!dbs.json.some(x => x.name === 'data.rdb'), `found phantom: ${dbs.text}`);
+      assert.ok(!dbs.json.databases.some(x => x.name === 'data.rdb'), `found phantom: ${dbs.text}`);
       const t = await httpReq(port, 'GET', '/api/tables?db=data.rdb');
       assert.strictEqual(t.status, 404, `tables=${t.status} ${t.text}`);
       assert.strictEqual(fs.existsSync(path.join(dir, 'data.rdb.json.lock')), false, '不应给快照建 .lock');

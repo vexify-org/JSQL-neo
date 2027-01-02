@@ -23,12 +23,13 @@ const USAGE = [
 ].join('\n');
 
 function parseArgs(argv) {
-  const args = { _: [] };
+  const args = { _: [], unknownFlags: [] };
   for (let i = 0; i < argv.length; i++) {
     const a = argv[i];
     if (a === '--config') { args.config = argv[++i]; }
     else if (a.startsWith('--config=')) { args.config = a.slice(9); }
     else if (a === '--help' || a === '-h' || a === 'help') { args.help = true; }
+    else if (a.startsWith('--')) { args.unknownFlags.push(a); }
     else args._.push(a);
   }
   return args;
@@ -73,6 +74,13 @@ async function main() {
   const args = parseArgs(process.argv.slice(2));
   if (args.help) {
     console.log(USAGE);
+    return;
+  }
+  if (args.unknownFlags.length || args._.length) {
+    const bad = args.unknownFlags.concat(args._).join(' ');
+    console.error(`[jsql-server] unknown argument: ${bad}`);
+    console.error(USAGE);
+    process.exit(1);
     return;
   }
   let cfg;

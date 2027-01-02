@@ -187,6 +187,24 @@ function modPositionals() {
   return out;
 }
 
+// 与 modPositionals 同口径：`plugin uninstall/remove <name>` 的 uninstall/remove 是
+// 顶层 uninstall 别名，会被 yaggs 从 argv._ 跳过；按原始 argv 回查 plugin 之后的位置参数。
+function pluginPositionals() {
+  const out = [];
+  let after = false;
+  for (let i = 0; i < RAW_ARGV.length; i++) {
+    const a = RAW_ARGV[i];
+    if (!after) {
+      if (a === 'plugin') after = true;
+      continue;
+    }
+    if (a === '--') continue;
+    if (a.startsWith('-')) continue;
+    out.push(a);
+  }
+  return out;
+}
+
 const _pkg = require('../package.json');
 
 // ── update / uninstall 命令的实现 ─────────────────────────────
@@ -201,6 +219,7 @@ function updateOptions(sub) {
 async function updateHandler(argv) {
   const updater = require('../lib/updater');
   try {
+    rejectUnknownFlags(['check', 'force', 'dry-run', 'json', 'help', 'h']);
     const result = await updater.runUpdate({
       checkOnly: argv.check === true,
       force: argv.force === true,
@@ -228,6 +247,7 @@ async function uninstallHandler(argv) {
   const un = require('../lib/uninstaller');
   const fail = (e) => { console.error(`Error: ${e.message}`); process.exitCode = 1; };
   try {
+    rejectUnknownFlags(['yes', 'y', 'keep-data', 'global', 'all', 'dry-run', 'json', 'help', 'h']);
     const yes = argv.yes === true || argv.y === true;
     const dryRun = argv['dry-run'] === true;
     const doGlobal = argv.global === true || argv.all === true;
@@ -342,11 +362,12 @@ const cli = (yaggs || require('./yaggs-fallback').buildYaggsFallback(_pkg))({
       rejectUnknownFlags(['address', 'a', 'json', 'help', 'h']);
       switch (action) {
         case 'add': {
-          if (!argv.address) return fail(new Error("'mod add' requires --address <path>"));
-          const ext = path.extname(argv.address).toLowerCase();
+          const address = stringOption(argv, 'address');
+          if (!address) return fail(new Error("'mod add' requires --address <path>"));
+          const ext = path.extname(address).toLowerCase();
           // A20-S8-13：安全警告只在模块实际被接受后再输出；加载失败 / 重复注册等
           // 路径上不应先吐警告，避免与真正的错误混在 stderr。
-          const entry = manager.add(argv.address);
+          const entry = manager.add(address);
           if (ext === '.js' || ext === '.cjs' || ext === '.mjs') {
             console.warn("Warning: JS modules run in a restricted vm sandbox (no require/process/Buffer). Set JSQL_ALLOW_UNSAFE_MODULES=1 only for trusted code. Use .json files for data-only plugins.");
           }
@@ -398,8 +419,9 @@ const cli = (yaggs || require('./yaggs-fallback').buildYaggsFallback(_pkg))({
       if (!table || !outFile) throw new Error('Usage: jsql export <table> <file.json|csv> [--db <path>]');
       // 显式传入的 --db 路径不存在时，要报「库文件未找到」并带路径，
       // 不能落到导出层的 "Table does not exist"，把用户引向查表而不是查 --db。
-      const dbPath = argv.db || './db.json';
-      if (argv.db && !fs.existsSync(dbPath)) {
+      const dbOpt = stringOption(argv, 'db');
+      const dbPath = dbOpt || './db.json';
+      if (dbOpt && !fs.existsSync(dbPath)) {
         throw new Error(`database file not found: ${dbPath} (check --db path)`);
       }
       const db = openDatabase(dbPath);
@@ -427,6 +449,8 @@ const cli = (yaggs || require('./yaggs-fallback').buildYaggsFallback(_pkg))({
     try {
       rejectUnknownFlags(['db', 'table', 'strict', 'overwrite', 'json', 'help', 'h']);
       if (!file) throw new Error('Usage: jsql import <file.sql|.json|.csv> [--db <path>] [--table <name>]');
+      const dbOpt = stringOption(argv, 'db');
+      const tableOpt = stringOption(argv, 'table');
       let fileStat = null;
       try { fileStat = fs.statSync(file); }
       catch (e) {
@@ -438,7 +462,7 @@ const cli = (yaggs || require('./yaggs-fallback').buildYaggsFallback(_pkg))({
       if (!fileStat.isFile()) {
         throw new Error(`Import path is not a file: ${file} (pass a .sql / .json / .csv file, not a directory)`);
       }
-      const db = openDatabase(argv.db || './db.json');
+      const db = openDatabase(dbOpt || './db.json');
       await db.loadDatabase ? db.loadDatabase() : null;
       const ext = path.extname(file).toLowerCase();
       let result;
@@ -455,7 +479,7 @@ const cli = (yaggs || require('./yaggs-fallback').buildYaggsFallback(_pkg))({
           strict: !!argv.strict
         });
       } else if (ext === '.csv') {
-        if (!argv.table) throw new Error('CSV import requires --table <name>');
+        if (!tableOpt) throw new Error('CSV import requires --table <name>');
         // 文档/报错口径是 <file>.csv.schema.json；兼容历史上曾读取的 <file>.schema.json。
         const schemaCandidates = [
           file.replace(/\.csv$/i, '.csv.schema.json'),
@@ -472,7 +496,7 @@ const cli = (yaggs || require('./yaggs-fallback').buildYaggsFallback(_pkg))({
             throw new Error(`Cannot parse CSV schema file '${schemaFile}': ${e.message} (expect a JSON column-definition object, e.g. {"id":"integer primary key","name":"string"})`);
           }
         }
-        result = await migrate.importFromCSV(db, argv.table, fs.readFileSync(file, 'utf8'), {
+        result = await migrate.importFromCSV(db, tableOpt, fs.readFileSync(file, 'utf8'), {
           schema,
           overwrite: !!argv.overwrite,
           strictRows: !!argv.strict,
@@ -504,24 +528,38 @@ const cli = (yaggs || require('./yaggs-fallback').buildYaggsFallback(_pkg))({
     sub.option('port', { alias: ['p'], type: 'number', description: 'Listen port (default 3306)' });
     sub.option('host', { type: 'string', description: 'Listen host (default 127.0.0.1)' });
     sub.option('data-dir', { alias: ['d'], type: 'string', description: 'Directory to store databases' });
+    sub.option('auth', { alias: ['a'], type: 'string', description: 'User credential: user:password[:db1,db2] (repeatable)' });
     sub.option('no-auth', { type: 'boolean', description: 'Allow connections without authentication' });
     sub.option('log', { type: 'boolean', description: 'Log queries to stdout' });
     sub.option('mysql-only', { type: 'boolean', description: 'Serve the MySQL wire protocol only' });
   }, async (argv) => {
     let port;
     let host;
+    let dataDir;
     try {
-      rejectUnknownFlags(['port', 'p', 'host', 'data-dir', 'd', 'no-auth', 'log', 'mysql-only', 'help', 'h', 'json']);
+      rejectUnknownFlags(['port', 'p', 'host', 'data-dir', 'd', 'auth', 'a', 'no-auth', 'log', 'mysql-only', 'help', 'h', 'json']);
       port = parseListenPort(argv.port, 'port');
       host = stringOption(argv, 'host');
+      dataDir = stringOption(argv, 'data-dir');
     }
     catch (e) { console.error('Error: ' + e.message); process.exit(1); return; }
+    const authSpecs = [];
+    const { parseAuthSpecs } = require('./jsql-server-control');
+    for (let i = 0; i < RAW_ARGV.length; i++) {
+      const a = RAW_ARGV[i];
+      if (a === '--auth' || a === '-a') {
+        if (RAW_ARGV[i + 1]) authSpecs.push(RAW_ARGV[++i]);
+      } else if (a.startsWith('--auth=')) {
+        authSpecs.push(a.slice(7));
+      }
+    }
     const options = {
       port: port != null ? port : 3306,
       host: host || '127.0.0.1',
-      dataDir: argv['data-dir'],
+      dataDir,
       noAuth: argv['no-auth'] === true,
     };
+    if (authSpecs.length > 0) options.auth = parseAuthSpecs(authSpecs);
     if (argv.log) options.onQuery = (q) => console.log('[sql]', q);
     options.onError = (err) => {
       console.error('Error: ' + formatListenError(err, 'port'));
@@ -538,6 +576,20 @@ const cli = (yaggs || require('./yaggs-fallback').buildYaggsFallback(_pkg))({
         console.log('  本地开发请加 --no-auth 免认证连接；生产环境请先配置认证再对外暴露。');
       }
     };
+    const banner = (actualPort, protocols) => {
+      if (argv.json) {
+        console.log(JSON.stringify({ ok: true, host: options.host, port: actualPort, dataDir: options.dataDir || null, protocols }));
+        return;
+      }
+      const data = options.dataDir ? ` (data: ${options.dataDir})` : ' (in-memory)';
+      if (mysqlOnly) {
+        console.log(`jsql-neo MySQL server on ${options.host}:${actualPort}${data}`);
+      } else {
+        console.log(`jsql-neo multi-protocol server on ${options.host}:${actualPort}${data}`);
+        console.log('  MySQL / PostgreSQL / MongoDB / Redis — one port, shared data');
+      }
+      serveAuthHint();
+    };
     if (mysqlOnly) {
       const { createMysqlServer } = require('../lib/mysql_server');
       options.rejectForeignProtocols = true;
@@ -546,8 +598,7 @@ const cli = (yaggs || require('./yaggs-fallback').buildYaggsFallback(_pkg))({
       srv.listen(() => {
         const actual = srv.address;
         const actualPort = actual && typeof actual.port === 'number' ? actual.port : options.port;
-        console.log(`jsql-neo MySQL server on ${options.host}:${actualPort}${options.dataDir ? ' (data: ' + options.dataDir + ')' : ' (in-memory)'}`);
-        serveAuthHint();
+        banner(actualPort, ['mysql']);
       });
       // #489：常驻分支同样要优雅关闭，与多协议 serve 路径一致。
       const shutdown = () => srv.close(() => process.exit(0));
@@ -559,9 +610,7 @@ const cli = (yaggs || require('./yaggs-fallback').buildYaggsFallback(_pkg))({
       srv.listen(() => {
         const actual = srv.address;
         const actualPort = actual && typeof actual.port === 'number' ? actual.port : options.port;
-        console.log(`jsql-neo multi-protocol server on ${options.host}:${actualPort}${options.dataDir ? ' (data: ' + options.dataDir + ')' : ' (in-memory)'}`);
-        console.log('  MySQL / PostgreSQL / MongoDB / Redis — one port, shared data');
-        serveAuthHint();
+        banner(actualPort, ['mysql', 'postgresql', 'mongodb', 'redis']);
       });
       const shutdown = () => srv.close(() => process.exit(0));
       process.once('SIGINT', shutdown);
@@ -575,6 +624,8 @@ const cli = (yaggs || require('./yaggs-fallback').buildYaggsFallback(_pkg))({
   }, async (argv) => {
     const sn = require('../lib/star-nag');
     const { isOffline } = require('../lib/network-policy');
+    try { rejectUnknownFlags(['reset', 'token-check', 'help', 'h']); }
+    catch (e) { console.error('Error: ' + e.message); process.exit(1); return; }
     if (isOffline()) {
       console.log('离线模式（JSQL_OFFLINE=1）：无法确认 star。取消该环境变量后重试。');
       return;
@@ -640,15 +691,22 @@ const cli = (yaggs || require('./yaggs-fallback').buildYaggsFallback(_pkg))({
     // audit14 C-07：显式传入但不是非负整数时拒绝（不再静默回落默认值），交外层 catch 置非 0 退出。
     const parseCount = (raw, label, def) => {
       if (raw === undefined || raw === null) return def;
-      const parsed = Number(raw);
+      // 与 parseListenPort 同口径：yaggs 会把非法字符串强转成 NaN，回查原始 argv
+      // 还原用户实际传入的值，报错里不再只显示 'NaN'。
+      let display = raw;
+      if (typeof raw === 'number' && Number.isNaN(raw)) {
+        const i = RAW_ARGV.findIndex((a) => a === `--${label}` || a === `--n`);
+        if (i >= 0 && RAW_ARGV[i + 1] !== undefined) display = RAW_ARGV[i + 1];
+      }
+      const parsed = Number(display);
       if (!Number.isFinite(parsed) || parsed < 0 || !Number.isInteger(parsed)) {
-        throw new Error(`--${label} 取值非法：'${raw}' 必须是非负整数。`);
+        throw new Error(`--${label} 取值非法：'${display}' 必须是非负整数。`);
       }
       return Math.floor(parsed);
     };
     const N = parseCount(argv.rows !== undefined ? argv.rows : argv.n, 'rows', 10000);
     const I = parseCount(argv.iterations, 'iterations', 100);
-    const dataDir = argv['data-dir'] || ':memory:';
+    const dataDir = stringOption(argv, 'data-dir') || ':memory:';
     try {
       const db = new Database(dataDir === ':memory:' ? ':memory:' : path.join(dataDir, 'bench.json'), { autoSave: false });
       await db.createTable('bench', { id: { type: 'integer', primaryKey: true, autoIncrement: true }, name: { type: 'string' }, score: { type: 'float' } });
@@ -684,10 +742,14 @@ const cli = (yaggs || require('./yaggs-fallback').buildYaggsFallback(_pkg))({
     let listenPort;
     let host;
     let authToken;
+    let dataDir;
+    let allowOrigin;
     try {
-      rejectUnknownFlags(['port', 'p', 'host', 'data-dir', 'd', 'auth-token', 'readonly', 'help', 'h']);
+      rejectUnknownFlags(['port', 'p', 'host', 'data-dir', 'd', 'auth-token', 'readonly', 'no-auth', 'allow-origin', 'max-body', 'help', 'h']);
       listenPort = parseListenPort(argv.port, 'port');
       host = stringOption(argv, 'host');
+      dataDir = stringOption(argv, 'data-dir');
+      allowOrigin = stringOption(argv, 'allow-origin');
       authToken = argv['auth-token'];
       if (flagPresent('auth-token') && typeof authToken !== 'string') {
         throw new Error("--auth-token 缺少取值（用法：--auth-token <token>）。");
@@ -698,11 +760,11 @@ const cli = (yaggs || require('./yaggs-fallback').buildYaggsFallback(_pkg))({
     const ui = new WebUI({
       port: listenPort != null ? listenPort : 8080,
       host,
-      dataDir: argv['data-dir'] || '.',
+      dataDir: dataDir || '.',
       authToken,
       readonly: argv.readonly === true,
       noAuth: argv['no-auth'] === true,
-      allowOrigin: argv['allow-origin'] || null,
+      allowOrigin: allowOrigin || null,
       maxBody: Number.isFinite(argv['max-body']) ? argv['max-body'] : undefined,
     });
     try {
@@ -734,14 +796,16 @@ const cli = (yaggs || require('./yaggs-fallback').buildYaggsFallback(_pkg))({
   }, (argv) => {
     try {
       rejectUnknownFlags(['data-dir', 'd', 'db', 'dialect', 't', 'help', 'h']);
-      const dialect = argv.dialect || 'mysql';
+      const dataDir = stringOption(argv, 'data-dir');
+      const dbName = stringOption(argv, 'db');
+      const dialect = stringOption(argv, 'dialect') || 'mysql';
       if (!['mysql', 'pg'].includes(dialect)) {
         throw new Error(`--dialect 取值非法：'${dialect}'，仅支持 mysql|pg。`);
       }
       const { createTUI } = require('../lib/tui');
       const tui = createTUI({
-        dataDir: argv['data-dir'],
-        db: argv.db || 'default',
+        dataDir,
+        db: dbName || 'default',
         dialect,
       });
       tui.run().catch((e) => { console.error(`Error: ${e.message}`); process.exit(1); });
@@ -756,20 +820,24 @@ const cli = (yaggs || require('./yaggs-fallback').buildYaggsFallback(_pkg))({
   }, (argv) => {
     let listenPort;
     let host;
+    let dataDir;
+    let authPassword;
     try {
       // audit17 U6-04：与 serve 统一口径，未在本命令声明的旗标（如 --no-auth）直接拒绝；
       // 此前全局 allowedLong 因 serve 声明了 no-auth 而放行，redis 静默忽略。
       rejectUnknownFlags(['port', 'p', 'host', 'data-dir', 'd', 'auth', 'log', 'help', 'h']);
       listenPort = parseListenPort(argv.port, 'port');
       host = stringOption(argv, 'host');
+      dataDir = stringOption(argv, 'data-dir');
+      authPassword = stringOption(argv, 'auth');
     }
     catch (e) { console.error('Error: ' + e.message); process.exit(1); return; }
     const { createRedisServer } = require('../lib/redis_server');
     const srv = createRedisServer({
       port: listenPort != null ? listenPort : 6379,
       host: host || '127.0.0.1',
-      dataDir: argv['data-dir'],
-      password: argv.auth || null,
+      dataDir,
+      password: authPassword || null,
       onQuery: argv.log ? (cmd, args) => console.log('[redis]', [cmd, ...(args || [])].join(' ')) : null,
       onError: (err) => {
         console.error('Error: ' + formatListenError(err, 'port'));
@@ -780,7 +848,7 @@ const cli = (yaggs || require('./yaggs-fallback').buildYaggsFallback(_pkg))({
     srv.listen(() => {
       const actual = srv.address;
       const actualPort = actual && typeof actual.port === 'number' ? actual.port : (listenPort != null ? listenPort : 6379);
-      console.log(`jsql-neo Redis server on ${host || '127.0.0.1'}:${actualPort}${argv['data-dir'] ? ' (data: ' + argv['data-dir'] + ')' : ''}`);
+      console.log(`jsql-neo Redis server on ${host || '127.0.0.1'}:${actualPort}${dataDir ? ' (data: ' + dataDir + ')' : ''}`);
     });
     // #489：优雅关闭 Redis 服务端（含快照落盘）。
     const shutdown = () => { srv.stop(); process.exit(0); };
@@ -795,8 +863,9 @@ const cli = (yaggs || require('./yaggs-fallback').buildYaggsFallback(_pkg))({
   }, async (argv) => {
     rejectUnknownFlags(['json', 'category', 'limit', 'help', 'h']);
     const pluginMgr = require('../src/cli/plugin');
-    const action = argv._[0];
-    const arg = argv._[1];
+    const pos = pluginPositionals();
+    const action = pos[0] !== undefined ? pos[0] : argv._[0];
+    const arg = pos[1] !== undefined ? pos[1] : argv._[1];
     const useJson = !!argv.json;
 
     const fail = (e) => { console.error(`Error: ${e.message}`); process.exitCode = 1; };
@@ -807,11 +876,12 @@ const cli = (yaggs || require('./yaggs-fallback').buildYaggsFallback(_pkg))({
     };
 
     try {
+      const category = stringOption(argv, 'category');
       switch (action) {
         case 'list':
         case 'ls': {
           const opts = {};
-          if (argv.category) opts.category = argv.category;
+          if (category) opts.category = category;
           if (argv.limit) opts.limit = argv.limit;
           const plugins = await pluginMgr.listPlugins(opts);
           out(useJson ? plugins : pluginMgr.formatPluginList(plugins));
@@ -820,7 +890,7 @@ const cli = (yaggs || require('./yaggs-fallback').buildYaggsFallback(_pkg))({
         case 'search': {
           if (!arg) throw new Error('Usage: jsql plugin search <query>');
           const opts = {};
-          if (argv.category) opts.category = argv.category;
+          if (category) opts.category = category;
           const data = await pluginMgr.searchPlugins(arg, opts);
           // search 返回 { results: [...], query, total } 或 [...]
           const plugins = Array.isArray(data) ? data : (data.results || []);
@@ -885,6 +955,8 @@ const cli = (yaggs || require('./yaggs-fallback').buildYaggsFallback(_pkg))({
   .command('native', 'Inspect or refresh the Rust native addon', (sub) => {
     sub.option('json', { type: 'boolean', description: 'Machine-readable output (verify only)' });
   }, async (argv) => {
+    try { rejectUnknownFlags(['json', 'help', 'h']); }
+    catch (e) { console.error(`Error: ${e.message}`); process.exit(1); return; }
     const action = argv._[0] || 'status';
     const pi = require('../postinstall.js');
     if (action === 'verify') {
@@ -918,7 +990,9 @@ const cli = (yaggs || require('./yaggs-fallback').buildYaggsFallback(_pkg))({
     console.error(`Unknown native action: ${action}. Usage: jsql native <status|refresh|verify>`);
     process.exitCode = 1;
   })
-  .command('version', 'Show version', null, () => {
+  .command('version', 'Show version', null, (argv) => {
+    try { rejectUnknownFlags(['json', 'help', 'h']); }
+    catch (e) { console.error(`Error: ${e.message}`); process.exit(1); return; }
     console.log(require('../package.json').version);
   })
   .command('server', 'Run the multi-protocol server (MySQL/PostgreSQL/MongoDB/Redis) in background: jsql server <start|stop|status>', (sub) => {
@@ -941,16 +1015,21 @@ const cli = (yaggs || require('./yaggs-fallback').buildYaggsFallback(_pkg))({
       // A20-S8-01：后台服务拉起监听前同样走端口/主机校验，垃圾端口不再被当成合法后台进程。
       const port = parseListenPort(argv.port, 'port');
       const host = stringOption(argv, 'host');
+      const dataDir = stringOption(argv, 'data-dir');
       // A20-S8-07：--config 指向缺失/不可读文件必须报错，不能静默回落默认配置。
-      if (argv.config !== undefined) {
-        if (typeof argv.config !== 'string' || !fs.existsSync(argv.config)) {
-          throw new Error(`config file not found: ${argv.config} (check --config path)`);
+      const configPath = stringOption(argv, 'config');
+      if (configPath !== undefined) {
+        if (!fs.existsSync(configPath)) {
+          throw new Error(`config file not found: ${configPath} (check --config path)`);
         }
-        options.config = argv.config;
+        options.config = configPath;
+      }
+      if (flagPresent('auth') && !(typeof argv.auth === 'string' || Array.isArray(argv.auth))) {
+        throw new Error("--auth 缺少取值（用法：--auth <user:password[:db1,db2]>）。");
       }
       if (port != null) options.port = port;
       if (host) options.host = host;
-      if (argv['data-dir'] != null) options.dataDir = argv['data-dir'];
+      if (dataDir != null) options.dataDir = dataDir;
       if (argv['no-auth'] === true) options.noAuth = true;
       const authSpecs = [];
       for (let i = 0; i < RAW_ARGV.length; i++) {
@@ -1047,7 +1126,9 @@ const cli = (yaggs || require('./yaggs-fallback').buildYaggsFallback(_pkg))({
   }
 })();
 
-cli.run(process.argv.slice(2)).catch(e => {
+// 无命令、无旗标（裸 `jsql`）时不静默退出：转走 `--help` 帮助路径，与 `jsql --help` 口径一致。
+const argvToRun = RAW_ARGV.length === 0 ? ['--help'] : process.argv.slice(2);
+cli.run(argvToRun).catch(e => {
   console.error(`Error: ${e.message}`);
   process.exitCode = 1;
 });

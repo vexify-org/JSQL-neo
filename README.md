@@ -239,6 +239,12 @@ objects. Strings use `{ offsets: Uint32Array, data: Uint8Array }`, where `offset
 UTF-8 **byte** offsets (not character offsets) into the `data` buffer:
 
 ```javascript
+await db.createTable('users', {
+  age: 'integer',
+  score: 'float',
+  name: 'string',
+});
+
 await db.insertColumns('users', {
   age: new Int32Array([30, 25, 41]),
   score: new Float64Array([1.5, 2.25, 3.75]),

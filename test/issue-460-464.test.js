@@ -83,7 +83,7 @@ function mongoCall(srv, pkt) {
     const dts = fs.readFileSync(path.join(ROOT, 'index.d.ts'), 'utf8');
     ok('d.ts 声明 constructor(filePath?: string, options?: DatabaseOptions)',
       /constructor\(filePath\?: string, options\?: DatabaseOptions\)/.test(dts));
-    const block = (dts.match(/interface DatabaseOptions\s*\{([\s\S]*?)\n\}/) || [])[1] || '';
+    const block = (dts.match(/interface DatabaseOptions\s*\{([\s\S]*?)\n\s*\}/) || [])[1] || '';
     ok('DatabaseOptions 不再含错位字段 dataDir/persist/inMemoryOnly',
       !/dataDir|inMemoryOnly/.test(block) && !/^\s*persist\??:/m.test(block), block.trim());
   }
