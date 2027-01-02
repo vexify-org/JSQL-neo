@@ -72,7 +72,7 @@ function request(port, method, p, body) {
     try {
       const dbs = await request(port, 'GET', '/api/databases');
       assert.strictEqual(dbs.status, 200, 'databases 应 200: ' + dbs.body);
-      const dbNames = JSON.parse(dbs.body).map(x => x.name);
+      const dbNames = JSON.parse(dbs.body).databases.map(x => x.name);
       assert(dbNames.includes('appdir'), '应枚举目录库 appdir: ' + JSON.stringify(dbNames));
       assert(dbNames.includes('legacy'), '应枚举单文件库 legacy: ' + JSON.stringify(dbNames));
 

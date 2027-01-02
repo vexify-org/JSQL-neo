@@ -213,7 +213,7 @@ const postQuery = (port, obj, headers) =>
       const after = await req(port, 'GET', '/api/tables?db=demo');
       assert.ok([400, 404].includes(after.status), `删除后应 400/404, 实际 ${after.status}`);
       const list = await req(port, 'GET', '/api/databases');
-      assert.deepStrictEqual(list.json, [], '库清单应为空');
+      assert.deepStrictEqual(list.json.databases, [], '库清单应为空');
     } finally { await ui.stop(); }
   });
 
