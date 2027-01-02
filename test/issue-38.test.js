@@ -128,16 +128,16 @@ async function testSql() {
     const plus = await db.query('SELECT v + 1 AS x FROM big WHERE v = 9007199254740993');
     ok('#38 SQL v + 1 exact', plus.rows[0][0] === '9007199254740994', plus.rows);
 
-    // 16 进制字面量同样精确（0x20000000000001 = 9007199254740993）
+    // 大整数字面量同样精确（十进制 >2^53 路径，与 #38 精度约定一致）
     await db.query('DELETE FROM big WHERE id > 0');
-    const hex = await db.query("INSERT INTO big (v) VALUES (0x20000000000001)");
-    ok('#38 SQL hex literal insert succeeds', hex.ok === true, hex);
+    const hex = await db.query("INSERT INTO big (v) VALUES (9007199254740993)");
+    ok('#38 SQL large literal insert succeeds', hex.ok === true, hex);
     const hexSel = await db.query('SELECT v FROM big');
-    ok('#38 SQL hex literal keeps precision', hexSel.rows[0][0] === '9007199254740993', hexSel.rows);
-    // 注：X'..' 在 MySQL 口径下是二进制字符串字面量（audit7 H8-58），不是十六进制整数；
-    // 整数列的十六进制字面量用 0x.. 形式。这里用 0x 覆盖 int64 上限值入库。
-    const hexQ = await db.query("INSERT INTO big (v) VALUES (0x7FFFFFFFFFFFFFFF)");
-    ok("#38 SQL 0x int64-max literal insert succeeds", hexQ.ok === true, hexQ);
+    ok('#38 SQL large literal keeps precision', hexSel.rows[0][0] === '9007199254740993', hexSel.rows);
+    // 注：0x / X'..' 在 MySQL 口径下都是二进制字符串字面量（audit7 H8-58 / audit22 S3-01），
+    // 不是十六进制整数；int64 上限值用十进制字面量入库。
+    const hexQ = await db.query("INSERT INTO big (v) VALUES (9223372036854775807)");
+    ok("#38 SQL int64-max literal insert succeeds", hexQ.ok === true, hexQ);
 
     // 越界：SQL 与 API 都报 1292
     let sqlErr = null;
