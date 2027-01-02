@@ -22,6 +22,12 @@ function safeJsonParse(str) {
   try { return JSON.parse(str); } catch { return str; }
 }
 
+function unsupported(op, reason) {
+  const e = new Error(`${op} is not supported in the browser build: ${reason}.`);
+  e.code = 'ER_NOT_SUPPORTED';
+  return e;
+}
+
 // BigInt 安全序列化（Issue #38）：与 lib/bigint_json.js 的标记格式保持一致。
 const BIGINT_MARKER = '__jsql_bigint__';
 function bigintReplacer(_key, value) {
@@ -546,7 +552,8 @@ export class JSQL {
     const filterStr = filter ? bigintStringify(filter) : '';
     // WASM 端 jsql_find 的 limit/offset 是 usize（无符号），负数会经 wasm-bindgen
     // 静默回绕成巨大值，导致空结果或溢出。在 JS 绑定层先行校验（同 native_client.js）。
-    let { limit = 100, offset = 0 } = opts;
+    // 未传 limit 时不做隐式截断（与 Node WASM 客户端 1e9 哨兵一致）。
+    let { limit = 1e9, offset = 0 } = opts;
     limit = Number(limit);
     offset = Number(offset);
     if (!Number.isFinite(limit) || limit < 0) throw new Error('limit must be a non-negative number');
@@ -641,6 +648,175 @@ export class JSQL {
     this._emit('delete', { table, id });
     this._runHooks('afterDelete', [table, id, r]);
     return r;
+  }
+
+  // ---------- 对象 API 补齐（对齐 Node 侧 WASM/NATIVE 客户端同一原语） ----------
+
+  async update(table, filter, updates) {
+    const rows = await this.find(table, filter || {}, { limit: 1e9 });
+    const pk = this._pkOf(table);
+    let count = 0;
+    for (const row of rows) {
+      const id = pk ? row[pk] : row.id;
+      await this.updateById(table, id, updates || {});
+      count++;
+    }
+    return count;
+  }
+
+  async removeWhere(table, filter) {
+    const rows = await this.find(table, filter || {}, { limit: 1e9 });
+    const pk = this._pkOf(table);
+    const ids = rows
+      .map(r => (pk ? r[pk] : r.id))
+      .filter(id => id !== undefined && id !== null);
+    if (ids.length) await this.removeByIds(table, ids);
+    return { ok: true, count: ids.length };
+  }
+
+  async remove(table, filter, options = {}) {
+    const rows = await this.find(table, filter || {}, { limit: 1e9 });
+    const multi = !!(options && options.multi === true);
+    const targets = multi ? rows : rows.slice(0, 1);
+    const pk = this._pkOf(table);
+    const ids = targets
+      .map(r => (pk ? r[pk] : r.id))
+      .filter(id => id !== undefined && id !== null);
+    if (ids.length) await this.removeByIds(table, ids);
+    return { ok: true, count: ids.length };
+  }
+
+  async softDelete() {
+    throw unsupported('SOFT DELETE', 'the core engine has no soft-delete (`_deleted`) marker');
+  }
+
+  async restore() {
+    throw unsupported('RESTORE', 'the core engine has no soft-delete (`_deleted`) marker');
+  }
+
+  async truncate(table) {
+    const rows = await this.find(table, {}, { limit: 1e9 });
+    const pk = this._pkOf(table);
+    const ids = rows
+      .map(r => (pk ? r[pk] : r.id))
+      .filter(id => id !== undefined && id !== null);
+    if (ids.length) await this.removeByIds(table, ids);
+    return ids.length;
+  }
+
+  async renameTable(oldName, newName) {
+    if (oldName === newName) return this.hasTable(oldName);
+    if (!this.hasTable(oldName)) throw new Error(`ER_NO_SUCH_TABLE: ${oldName}`);
+    if (this.hasTable(newName)) throw new Error(`ER_TABLE_EXISTS_ERROR: ${newName}`);
+    const schema = this.getTableSchema(oldName);
+    const rows = await this.find(oldName, {}, { limit: 1e9 });
+    await this.createTable(newName, schema);
+    if (rows.length) await this.insertMany(newName, rows);
+    await this.dropTable(oldName);
+    return true;
+  }
+
+  async stats() {
+    const tables = (await this.getTables()) || [];
+    const tableStats = {};
+    let totalRows = 0;
+    for (const name of tables) {
+      let rowCount = 0;
+      try { rowCount = await this.count(name); } catch (_) { rowCount = 0; }
+      const schema = this.getTableSchema(name) || {};
+      tableStats[name] = {
+        rowCount,
+        columns: Object.keys(schema).length,
+        primaryKey: this._pkOf(name),
+      };
+      totalRows += rowCount;
+    }
+    return {
+      tables: tables.length,
+      totalRows,
+      tableStats,
+      engine: (this.constructor && this.constructor.name) || 'unknown',
+    };
+  }
+
+  createIndex(table, columns, opts = {}) {
+    const cols = Array.isArray(columns) ? columns.slice() : [columns];
+    const name = String((opts && opts.name) || cols.join('_'));
+    if (!this._indexDefs) this._indexDefs = new Map();
+    this._indexDefs.set(name.toLowerCase(), { table, columns: cols, name });
+    return { table, columns: cols, name };
+  }
+
+  dropIndex(table, name) {
+    if (!this._indexDefs) return { dropped: false };
+    const lower = String(name).toLowerCase();
+    if (this._indexDefs.has(lower)) { this._indexDefs.delete(lower); return { dropped: true }; }
+    for (const [k, v] of this._indexDefs) {
+      if (v.table === table && v.columns.some(c => String(c).toLowerCase() === lower)) {
+        this._indexDefs.delete(k);
+        return { dropped: true };
+      }
+    }
+    return { dropped: false };
+  }
+
+  async insertColumns(table, columns, opts = {}) {
+    const names = Object.keys(columns || {});
+    let rows = 0;
+    for (const name of names) {
+      const col = columns[name];
+      const n = Array.isArray(col) ? col.length
+        : (col && col.offsets instanceof Uint32Array ? col.offsets.length - 1 : -1);
+      if (n < 0) throw new TypeError(`insertColumns: unsupported column for '${name}'`);
+      if (rows === 0) rows = n;
+      else if (n !== rows) throw new Error(`insertColumns: column '${name}' length mismatch`);
+    }
+    const out = [];
+    for (let i = 0; i < rows; i++) {
+      const row = {};
+      for (const name of names) row[name] = columns[name][i];
+      out.push(row);
+    }
+    return this.insertMany(table, out);
+  }
+
+  async exists(table, filter) {
+    const rows = await this.find(table, filter || {}, { limit: 1 });
+    return Array.isArray(rows) && rows.length > 0;
+  }
+
+  query() {
+    throw unsupported('SQL query', 'the SQL compiler is not bundled in the browser build');
+  }
+
+  prepare() {
+    throw unsupported('prepare', 'the SQL compiler is not bundled in the browser build');
+  }
+
+  async vectorSearch(table, column, query, options = {}) {
+    const { k = 10, metric = 'cosine', filter = null } = options || {};
+    const rows = await this.find(table, filter || {}, { limit: 1e9 });
+    const toVec = (v) => {
+      if (Array.isArray(v)) return v.map(Number);
+      if (typeof v === 'string') { try { return JSON.parse(v).map(Number); } catch { return null; } }
+      return null;
+    };
+    const q = toVec(query);
+    if (!Array.isArray(q)) throw new Error('vectorSearch: invalid query vector');
+    const dot = (a, b) => a.reduce((s, x, i) => s + x * b[i], 0);
+    const norm = (a) => Math.sqrt(a.reduce((s, x) => s + x * x, 0));
+    const hits = [];
+    for (const row of rows) {
+      if (!row || row[column] === undefined || row[column] === null) continue;
+      const v = toVec(row[column]);
+      if (!Array.isArray(v) || v.length !== q.length) continue;
+      const dist = metric === 'euclidean'
+        ? Math.sqrt(v.reduce((s, x, i) => s + (x - q[i]) ** 2, 0))
+        : 1 - (dot(v, q) / (norm(v) * norm(q) || 1));
+      hits.push({ row, distance: dist });
+    }
+    hits.sort((x, y) => x.distance - y.distance);
+    return hits.slice(0, k);
   }
 
   async beginTx() {
