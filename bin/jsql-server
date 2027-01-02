@@ -83,9 +83,22 @@ async function main() {
     process.exit(1);
     return;
   }
+  // A22-S8-09/10：端口取值先归一与校验。port 用 != null 判断而非 `||`，保留
+  // 文档约定的 0（系统临时分配端口）语义；非数字/越界端口在拉起服务前拒绝。
+  let listenPort;
+  if (cfg.port == null || cfg.port === '') {
+    listenPort = 3306;
+  } else {
+    listenPort = Number(cfg.port);
+    if (!Number.isInteger(listenPort) || listenPort < 0 || listenPort > 65535) {
+      console.error(`[jsql-server] config port '${cfg.port}' 取值非法：不是 0–65535 之间的整数端口（0 表示系统临时分配）。`);
+      process.exit(1);
+      return;
+    }
+  }
   const auth = buildAuth(cfg);
   const options = {
-    port: cfg.port || 3306,
+    port: listenPort,
     host: cfg.host || '127.0.0.1',
     dataDir: cfg.dataDir || null,
     maxConnections: cfg.maxConnections,

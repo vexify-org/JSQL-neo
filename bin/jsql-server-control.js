@@ -257,6 +257,9 @@ async function stop(opts = {}) {
 async function status(opts = {}) {
   const info = readPidInfo();
   if (!isOurServer(info)) {
+    // A22-S8-03：与 stop 口径一致——判定为陈旧/非本进程/已死后回收 PID 文件，
+    // 避免孤儿状态文件残留到下一次 start/stop 才被清理。
+    try { fs.unlinkSync(PID_FILE); } catch (_) {}
     return 'jsql server is not running.';
   }
   const pid = info.pid;
