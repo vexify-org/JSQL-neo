@@ -589,7 +589,9 @@ function writeInstalledMeta(tag, sha256) {
       installedAt: new Date().toISOString(),
       platform: process.platform,
       arch: process.arch,
-    }, null, 2) + '\n');
+    }, null, 2) + '\n', { mode: 0o600 });
+    // 已存在的元数据文件权限过宽时收敛到 0600（对齐 tui.js 历史文件 / mod.config 口径）
+    try { fs.chmodSync(META_PATH, 0o600); } catch (_) { /* 文件刚写完即可读 */ }
   } catch (_) { /* 元数据写不了不该让安装失败 */ }
 }
 
