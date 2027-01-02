@@ -156,7 +156,7 @@ API (`db.plugin('xql')` returns the same set):
 | `db.xqlCollection(table)` | Get the XQL collection (`null` if not loaded) |
 | `db.xqlClear(table?)` | Clear the cache (clears all when no argument is given) |
 
-> The XQL source is vendored in `lib/xql/` (vendored from `vexify-org/XQL` v0.3.0), so
+> The XQL source is vendored in `lib/xql/` (vendored from `vexify-org/XQL` v0.3.1), so
 > `db.use('xql')` needs no extra dependency installed.
 
 ## Module system (CLI + code)
